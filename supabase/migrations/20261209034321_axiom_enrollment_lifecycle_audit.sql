@@ -1,0 +1,30 @@
+alter table public.enrollment_requests add column archived_at timestamptz;
+create table public.enrollment_audit(id bigint generated always as identity primary key,request_id uuid not null references public.enrollment_requests(id),consultant_id uuid not null,actor_id uuid,event_at timestamptz not null default now(),old_status text,new_status text not null,old_email text,new_email text not null,archived_at timestamptz);
+alter table public.enrollment_audit enable row level security;
+revoke all on public.enrollment_audit from anon,authenticated;
+grant select on public.enrollment_audit to authenticated;
+create policy enrollment_audit_read on public.enrollment_audit for select to authenticated using(consultant_id=auth.uid() and axiom_private.is_staff());
+create function axiom_private.audit_enrollment() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.enrollment_audit(request_id,consultant_id,actor_id,old_status,new_status,old_email,new_email,archived_at) values(new.id,new.consultant_id,auth.uid(),case when TG_OP='UPDATE' then old.status end,new.status,case when TG_OP='UPDATE' then old.email end,new.email,new.archived_at); return new; end $$;
+revoke all on function axiom_private.audit_enrollment() from public,anon,authenticated;
+create trigger enrollment_audit_write after insert or update on public.enrollment_requests for each row execute function axiom_private.audit_enrollment();
+create function axiom_private.manage_enrollment(target uuid, operation text, replacement_email text default null) returns void language plpgsql security definer set search_path='' as $$ declare r public.enrollment_requests%rowtype; normalized text:=lower(btrim(replacement_email)); begin
+if not axiom_private.is_staff() then raise exception 'MFA required'; end if;
+select * into r from public.enrollment_requests where id=target and consultant_id=auth.uid() for update;
+if not found then raise exception 'Request unavailable'; end if;
+if operation='cancel' and r.status in ('pending','delivery_review','sent') then update public.enrollment_requests set status='revoked' where id=target;
+elsif operation='archive' and r.status in ('revoked','accepted') then update public.enrollment_requests set archived_at=now() where id=target;
+elsif operation in ('edit','retry') and r.status in ('pending','delivery_review') and r.invited_user_id is null then
+if operation='retry' then normalized:=r.email; end if;
+if normalized is null or exists(select 1 from auth.users where lower(email)=normalized) then raise exception 'Email unavailable'; end if;
+if exists(select 1 from public.enrollment_requests where email=normalized and id<>target and status in ('pending','sending','sent','delivery_review')) then raise exception 'Open request exists'; end if;
+update public.enrollment_requests set email=normalized,status='pending',delivery_started_at=null,sent_at=null where id=target;
+else raise exception 'Action unavailable for current status'; end if;
+end $$;
+revoke all on function axiom_private.manage_enrollment(uuid,text,text) from public,anon,authenticated;
+grant execute on function axiom_private.manage_enrollment(uuid,text,text) to authenticated;
+create function public.manage_enrollment(target uuid,operation text,replacement_email text default null) returns void language sql security invoker set search_path='' as $$ select axiom_private.manage_enrollment(target,operation,replacement_email) $$;
+revoke all on function public.manage_enrollment(uuid,text,text) from public,anon,authenticated;
+grant execute on function public.manage_enrollment(uuid,text,text) to authenticated;
+create function axiom_private.check_enrollment_duplicate() returns trigger language plpgsql security definer set search_path='' as $$ begin if exists(select 1 from auth.users where lower(email)=new.email) then raise exception 'Account already exists'; end if; perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.email,0)); if exists(select 1 from public.enrollment_requests where email=new.email and id<>new.id and status in ('pending','sending','sent','delivery_review')) then raise exception 'Open request exists'; end if; return new; end $$;
+revoke all on function axiom_private.check_enrollment_duplicate() from public,anon,authenticated;
+create trigger enrollment_duplicate_check before insert or update of email on public.enrollment_requests for each row execute function axiom_private.check_enrollment_duplicate();

@@ -1,0 +1,10 @@
+alter table public.enrollment_requests add column invited_user_id uuid references auth.users(id), add column delivery_started_at timestamptz, add column sent_at timestamptz;
+alter table public.enrollment_requests drop constraint enrollment_requests_status_check;
+alter table public.enrollment_requests add constraint enrollment_requests_status_check check(status in ('pending','sending','sent','revoked','accepted','delivery_review'));
+create unique index enrollment_one_delivery_per_email on public.enrollment_requests(email) where status in ('sending','sent','delivery_review');
+grant select,update on public.enrollment_requests to service_role;
+grant select,insert,update on public.profiles,public.client_assignments,public.sharing_consents to service_role;
+grant update(granted) on public.sharing_consents to authenticated;
+create policy client_consent_change on public.sharing_consents for update to authenticated using(client_id=auth.uid() and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role='client' and p.active)) with check(client_id=auth.uid());
+create function axiom_private.stamp_consent() returns trigger language plpgsql set search_path='' as $$ begin new.changed_at=now(); return new; end; $$;
+create trigger stamp_consent before update on public.sharing_consents for each row execute function axiom_private.stamp_consent();
