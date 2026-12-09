@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 export const productionOrigin = 'https://axiom-one-sable-nine.vercel.app';
 
 export const db = typeof window === 'undefined' ? null : createClient(
-  'https://bwkutvqrkyfbwjbycmcg.supabase.co',
-  'sb_publishable_FqI1GWyLfeFi6Yk0_PTbeA_hBS3vynN',
+  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://bwkutvqrkyfbwjbycmcg.supabase.co',
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_FqI1GWyLfeFi6Yk0_PTbeA_hBS3vynN',
   {
     auth: {
       persistSession: true,

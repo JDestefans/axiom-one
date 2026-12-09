@@ -1,17 +1,21 @@
 {
   "name": "axiom-one",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node scripts/sprint03-browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
     "next": "15.5.12",
     "react": "19.1.0",
     "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2"
   }
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
+import IntelligenceWorkspace, { ReviewQueue } from './intelligence/workspace';
 import { db, invokeEnrollment, productionOrigin, unwrap } from './supabase';
 
 function PasswordForm({ busy, mandatory, save }) {
@@ -218,7 +219,9 @@ function StaffMfa({ busy, run, reload }) {
 
 function StaffDashboard({ portal, busy, run, reload, notify }) {
   const [search, setSearch] = useState('');
+  const [selectedClient, setSelectedClient] = useState(null);
   const { clients, goals, requests, profile } = portal;
+  const selected = clients.find(client => client.id === selectedClient);
   return (
     <>
       <div className="metrics">
@@ -226,12 +229,21 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <article><small>Pending requests</small><h2>{requests.filter(request => request.status === 'pending').length}</h2></article>
         <article><small>Shared goals</small><h2>{goals.length}</h2></article>
       </div>
+      <ReviewQueue staffId={profile.id} openClient={setSelectedClient} />
+      {selected && (
+        <section>
+          <h2>{selected.display_name} · Client dashboard</h2>
+          <button onClick={() => setSelectedClient(null)}>Close client dashboard</button>
+          <IntelligenceWorkspace key={selected.id} clientId={selected.id} staffId={profile.id} />
+        </section>
+      )}
       <h2>Client directory</h2>
       <input aria-label="Search clients" placeholder="Search clients" value={search}
         onChange={event => setSearch(event.target.value)} />
       {clients.filter(client => client.display_name.toLowerCase().includes(search.toLowerCase())).map(client => (
         <article key={client.id}>
           <strong>{client.display_name}</strong>
+          <p><button onClick={() => setSelectedClient(client.id)}>Open client dashboard</button></p>
           {goals.filter(goal => goal.client_id === client.id).map(goal => (
             <p key={goal.id}>{goal.title} · {goal.status}</p>
           ))}
@@ -311,7 +323,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.3.3</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.0</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (
@@ -345,6 +357,7 @@ export default function Home() {
                   <button disabled={busy} onClick={changeConsent}>{consent.granted ? 'Revoke sharing' : 'Allow sharing'}</button>
                 </>
               )}
+              <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
               <h2>My goals</h2>
               {goals.map(goal => <article key={goal.id}>{goal.title} · {goal.status}</article>)}
             </section>
