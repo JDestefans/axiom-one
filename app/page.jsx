@@ -323,7 +323,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.0</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.1</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (

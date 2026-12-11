@@ -5,20 +5,41 @@ import { domains, intakeSteps, localDate, nextIntakeStep, ratingLabels, summariz
 
 const PAGE_SIZE = 20;
 
-export function useRows(factory, identity) {
+export function useRows(factory, identity, { revalidate = false } = {}) {
   const [revision, setRevision] = useState(0);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [result, setResult] = useState(null);
   useEffect(() => {
-    let active = true;
+    let request = null;
+    function load() {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      Promise.resolve(factory().limit(limit + 1).abortSignal(controller.signal)).then(response => {
+        if (!controller.signal.aborted) setResult({ rows: unwrap(response) });
+      }).catch(() => {
+        if (!controller.signal.aborted) setResult({ error: true });
+      });
+    }
+
+    function refreshVisible() {
+      if (document.visibilityState === 'visible') load();
+    }
+
     setResult(null);
-    Promise.resolve(factory().limit(limit + 1)).then(response => {
-      if (active) setResult({ rows: unwrap(response) });
-    }).catch(() => {
-      if (active) setResult({ error: true });
-    });
-    return () => { active = false; };
-  }, [identity, limit, revision]); // The identity contains every query parameter.
+    load();
+    const interval = revalidate ? window.setInterval(refreshVisible, 15000) : null;
+    if (revalidate) {
+      document.addEventListener('visibilitychange', refreshVisible);
+      window.addEventListener('focus', refreshVisible);
+    }
+    return () => {
+      request?.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshVisible);
+      window.removeEventListener('focus', refreshVisible);
+    };
+  }, [identity, limit, revision, revalidate]); // The identity contains every query parameter.
   return {
     rows: result?.rows?.slice(0, limit) ?? [],
     error: result?.error,

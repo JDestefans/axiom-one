@@ -49,7 +49,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing }) {
   const [panel, setPanel] = useState('overview');
   const staff = Boolean(staffId);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
-    .eq('client_id', clientId), `intelligence-consent:${clientId}`);
+    .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
   const { busy, save, status } = useSave();
   const signedConsent = scope.rows[0];
 
@@ -107,7 +107,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing }) {
 }
 
 export function ReviewQueue({ staffId, openClient }) {
-  const state = useRows(() => db.rpc('client_review_priorities'), `review:${staffId}`);
+  const state = useRows(() => db.rpc('client_review_priorities'), `review:${staffId}`, { revalidate: true });
   const { busy, save, status } = useSave();
 
   return (

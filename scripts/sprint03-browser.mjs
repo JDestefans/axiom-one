@@ -50,7 +50,7 @@ async function session(staff) {
         [{ id, display_name: staff ? 'Synthetic Consultant' : 'Synthetic Client', active: true, role: staff ? 'consultant' : 'client' }]);
     }
     if (path === '/rest/v1/rpc/client_review_priorities') {
-      return reply(rows.consultant_reviews?.length ? [] : [{
+      return reply(!rows.client_intelligence_consents?.[0]?.granted || !rows.weekly_checkins?.length || rows.consultant_reviews?.length ? [] : [{
         client_id: clientId, display_name: 'Synthetic Client', side_effect_reports: 1,
         checkins: 1, messages: 1, latest_at: '2026-12-09T00:00:00Z',
       }]);
@@ -96,7 +96,7 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.4.0').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.4.1').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -117,9 +117,6 @@ const save = async (name = 'Save entry') => {
   await page.getByText('Saved.', { exact: true }).waitFor();
 };
 try {
-  await button('Allow client intelligence sharing');
-  await page.getByText('Client intelligence sharing allowed.').waitFor();
-
   await open('Profile');
   await fill('Preferred name', 'Synthetic Name');
   await fill('Accessibility needs', 'Large text');
@@ -189,6 +186,18 @@ try {
   await fill('What will you try next?', 'Synthetic next step');
   await save();
 
+  const consultant = await session(true);
+  const staff = consultant.page;
+  await staff.getByText('No new activity to review.').waitFor();
+  await staff.getByRole('button', { name: 'Open client dashboard' }).click();
+  await staff.getByText('This client has not shared their client intelligence records.').waitFor();
+  assert.equal(await staff.getByText('Synthetic next step').count(), 0);
+
+  await button('Allow client intelligence sharing');
+  await page.getByText('Client intelligence sharing allowed.').waitFor();
+  await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await staff.getByText('Synthetic next step').waitFor();
+
   await open('Messages');
   await fill('Message', 'Synthetic thread message');
   await button('Send message');
@@ -198,9 +207,7 @@ try {
   await page.getByText('Synthetic next step').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  const consultant = await session(true);
-  await consultant.page.getByText('1 side-effect reports', { exact: false }).waitFor();
-  await consultant.page.getByRole('button', { name: 'Open client dashboard' }).first().click();
+  await staff.getByText('1 side-effect reports', { exact: false }).waitFor();
   await consultant.page.getByRole('heading', { name: 'Synthetic Client · Client dashboard' }).waitFor();
   assert.equal(await consultant.page.getByRole('button', { name: 'Private photos' }).count(), 0);
   await consultant.page.getByRole('button', { name: 'PROTOCOL', exact: true }).click();
@@ -208,8 +215,20 @@ try {
   await consultant.page.getByLabel('Document an existing agreed plan').fill('Synthetic documentation');
   await consultant.page.getByRole('button', { name: 'Save entry', exact: true }).click();
   await consultant.page.getByText('Saved.', { exact: true }).waitFor();
-  await consultant.page.getByRole('button', { name: 'Mark reviewed' }).click();
-  await consultant.page.getByText('No new activity to review.').waitFor();
+  await staff.getByRole('button', { name: 'Overview', exact: true }).click();
+  await staff.getByText('Synthetic next step').waitFor();
+  await button('Revoke client intelligence sharing');
+  await page.getByText('Client intelligence sharing revoked.').waitFor();
+  await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await staff.getByText('This client has not shared their client intelligence records.').waitFor();
+  await staff.getByText('Synthetic next step').waitFor({ state: 'hidden' });
+  await staff.getByText('No new activity to review.').waitFor();
+
+  await button('Allow client intelligence sharing');
+  await page.getByText('Client intelligence sharing allowed.').waitFor();
+  await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await staff.getByRole('button', { name: 'Mark reviewed' }).click();
+  await staff.getByText('No new activity to review.').waitFor();
 
   assert.deepEqual(consoleErrors, []);
   console.log('Sprint 03 responsive client and consultant browser flows passed.');
