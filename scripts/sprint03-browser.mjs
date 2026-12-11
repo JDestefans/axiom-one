@@ -367,8 +367,12 @@ try {
   await button('Review draft');
   await page.getByRole('heading', { name: 'Confirm biomarker results' }).waitFor();
   assert.equal(rows.bio_observations?.length ?? 0, 0);
+  await button('Edit draft');
+  await fill('Reported value','102');
+  await button('Review draft');
   await button('Confirm and save 1 results');
   await page.getByText('Confirmed results saved.').waitFor();
+  assert.equal(rows.bio_observations[0].raw_value,102);
 
   await page.getByLabel('Original file').setInputFiles({
     name: 'synthetic.csv', mimeType: 'text/csv',
@@ -447,6 +451,10 @@ try {
   await page.getByLabel('Save as',{exact:true}).selectOption('meal');
   await button('Save selection');
   await page.getByText('Reusable foods or meals saved.').waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await button('Log Synthetic meal template');
+  await page.getByText('Saved foods logged.').waitFor();
+  assert.equal(rows.fuel_entries.length,2);
 
   await fill('Hunger (1 low to 5 high)','2');
   await fill('Satiety (1 low to 5 high)','4');
@@ -459,6 +467,9 @@ try {
   await fill('Adult age','40');
   await fill('Current weight (lb)','180');
   await fill('Height (in)','70');
+  await page.getByLabel('Units',{exact:true}).selectOption('metric');
+  assert(Math.abs(Number(await page.getByLabel('Current weight (kg)',{exact:true}).inputValue())-81.64663)<.001);
+  await page.getByLabel('Units',{exact:true}).selectOption('us');
   await page.getByLabel('Mifflin equation input',{exact:true}).selectOption('male_constant');
   await button('Save planning inputs');
   await page.getByText('Planning inputs saved.').waitFor();
