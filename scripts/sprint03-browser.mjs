@@ -93,6 +93,24 @@ async function session(staff) {
         checkins: 1, messages: 1, latest_at: priorityAt,
       }]);
     }
+    if (path === '/rest/v1/rpc/fuel_daily_totals') {
+      if (staff && !rows.fuel_consents?.[0]?.granted) return reply([]);
+      const dates = new Map();
+      for (const item of rows.fuel_entries ?? []) {
+        const daily = dates.get(item.logged_on) ?? { logged_on: item.logged_on };
+        for (const key of ['kcal','protein_g','carbs_g','fat_g','fiber_g','water_ml','sodium_mg','potassium_mg','magnesium_mg']) {
+          daily[key] = (daily[key] ?? 0) + Number(item[key] ?? 0);
+        }
+        dates.set(item.logged_on,daily);
+      }
+      return reply([...dates.values()]);
+    }
+    if (path === '/rest/v1/rpc/fuel_review_queue') {
+      if (!staff || !rows.fuel_consents?.[0]?.granted || !rows.fuel_plans?.length) return reply([]);
+      const pending = rows.fuel_plans.filter(plan => !rows.fuel_plan_decisions?.some(item => item.plan_id === plan.id && item.actor_id === consultantId));
+      return reply(pending.length ? [{ client_id:clientId,display_name:'Synthetic Client',
+        pending_plans:pending.length,symptom_checkins:0,latest_at:priorityAt }] : []);
+    }
     if (path === '/rest/v1/rpc/bio_review_queue') {
       if (!staff || !rows.bio_consents?.[0]?.granted) return reply([]);
       return reply((rows.bio_reports ?? []).flatMap(report => {
@@ -139,6 +157,13 @@ async function session(staff) {
     const accepted = row => [...url.searchParams].every(([key, value]) =>
       value.startsWith('eq.') ? String(row[key]) === value.slice(3)
         : value.startsWith('lt.') ? String(row[key]) < value.slice(3) : true);
+    if (staff && model.startsWith('fuel_') && model !== 'fuel_consents' && !rows.fuel_consents?.[0]?.granted) {
+      return reply([]);
+    }
+    if (model === 'fuel_plans' && req.method() === 'GET') {
+      return reply(rows[model].filter(accepted).map(plan => ({ ...plan,
+        fuel_plan_decisions:(rows.fuel_plan_decisions ?? []).filter(row => row.plan_id === plan.id) })));
+    }
     if (staff && ['bio_reports','bio_observations','bio_monitoring','bio_guidance'].includes(model) && !rows.bio_consents?.[0]?.granted) {
       return reply([]);
     }
@@ -151,8 +176,12 @@ async function session(staff) {
         });
         return route.fulfill({ status: 201, headers: replies });
       }
+      if (model === 'fuel_entries' && Array.isArray(data)) {
+        for (const item of data) rows[model].unshift({ ...item, id: `fuel-entry-${rows[model].length}` });
+        return route.fulfill({ status:201, headers:replies });
+      }
       const single = model === 'bio_reports';
-      rows[model].unshift({ id: model + '-' + rows[model].length, consultant_id: consultantId, sender_id: id,
+      rows[model].unshift({ id: model + '-' + rows[model].length, consultant_id: consultantId, sender_id: id, actor_id: id,
         submitted_at: '2026-12-09T00:00:00Z', created_at: priorityAt, sent_at: '2026-12-09T00:00:00Z', status: 'proposed', ...data });
       if (single) return reply(rows[model][0], 201);
       return route.fulfill({ status: 201, headers: replies });
@@ -171,7 +200,7 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.5.0').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.6.0').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -405,8 +434,64 @@ try {
   await staff.getByText('The client has not shared their biological data.').waitFor();
   await staff.getByRole('button', { name: 'Open BIO reports' }).first().waitFor({ state: 'hidden' });
 
+  await open('FUEL');
+  await page.getByRole('heading',{ name:'Food, meals and hydration' }).waitFor();
+  await fill('Food or drink name','Synthetic lunch');
+  await fill('Calories','500');
+  await fill('Protein (g)','40');
+  await fill('Water (mL)','350');
+  await button('Log food or drink');
+  await page.getByText('Food or drink logged.').waitFor();
+  await page.getByLabel('Select Synthetic lunch').check();
+  await fill('Reusable name','Synthetic meal template');
+  await page.getByLabel('Save as',{exact:true}).selectOption('meal');
+  await button('Save selection');
+  await page.getByText('Reusable foods or meals saved.').waitFor();
+
+  await fill('Hunger (1 low to 5 high)','2');
+  await fill('Satiety (1 low to 5 high)','4');
+  await fill('Recovery (1 low to 5 high)','3');
+  await page.getByLabel('I logged all food and drink for this day').check();
+  await button('Save nutrition check-in');
+  await page.getByText('Food log marked complete').waitFor();
+
+  await button('Planning inputs');
+  await fill('Adult age','40');
+  await fill('Current weight (lb)','180');
+  await fill('Height (in)','70');
+  await page.getByLabel('Mifflin equation input',{exact:true}).selectOption('male_constant');
+  await button('Save planning inputs');
+  await page.getByText('Planning inputs saved.').waitFor();
+  await page.getByRole('heading',{name:'Energy estimates'}).waitFor();
+
+  await button('Targets and reviews');
+  await fill('Reason for proposing this plan','Synthetic maintenance trial');
+  await button('Save proposal for review');
+  await page.getByText('Proposal saved for client and consultant review.').waitFor();
+  assert.equal(await staff.getByRole('button',{name:'Review nutrition targets'}).count(),0);
+  page.once('dialog',dialog=>dialog.accept());
+  await button('Approve proposal');
+  await page.getByText(/Awaiting consultant approval/).waitFor();
+  await button('Allow FUEL sharing');
+  await page.getByText('FUEL sharing allowed.').waitFor();
+  await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await staff.getByRole('button',{name:'Review nutrition targets'}).click();
+  await staff.getByRole('heading',{name:'Nutrition targets and adjustment history'}).waitFor();
+  await staff.getByLabel('Review feedback').fill('Synthetic consultant feedback');
+  staff.once('dialog',dialog=>dialog.accept());
+  await staff.getByRole('button',{name:'Approve proposal'}).click();
+  await staff.getByText('Decision recorded.').waitFor();
+  await staff.getByText(/General wellness · Approved/).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await button('Daily nutrition');
+  await page.getByRole('heading',{name:'Approved targets · General wellness'}).waitFor();
+  await button('Revoke FUEL sharing');
+  await page.getByText('FUEL sharing revoked.').waitFor();
+  await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await staff.getByText('This client has not shared their FUEL records.').waitFor();
+
   assert.deepEqual(consoleErrors, []);
-  console.log('Sprint 03 regression and Sprint 04 BIO client and consultant browser flows passed.');
+  console.log('Sprint 03, BIO and FUEL synthetic client and consultant browser flows passed.');
   await consultant.context.close();
 } finally {
   await client.context.close();

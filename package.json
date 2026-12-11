@@ -1,13 +1,14 @@
 {
   "name": "axiom-one",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "test": "node --test",
-    "test:browser": "node scripts/sprint03-browser.mjs"
+    "test:browser": "node scripts/sprint03-browser.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",

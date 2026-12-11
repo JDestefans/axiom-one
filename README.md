@@ -22,3 +22,5 @@ Client intelligence sharing requires the original profile and goals consent plus
 The interview guide may select an approved unanswered prompt. The default guide is deterministic. No external AI model receives client answers, writes records, offers treatment advice or manages care. Optimization ratings are self-reported, equally weighted and non-diagnostic. The review queue sorts new side-effect observations ahead of recent check-ins and messages.
 
 See [Sprint 03 acceptance](docs/sprint-03-acceptance.md) and [AXIOM//BIO architecture and acceptance](docs/axiom-bio.md). Run `supabase/tests/axiom_bio.sql` in a rolled-back transaction to verify the BIO data policies.
+
+See [Sprint 04 closeout](docs/sprint-04-closeout.md) and [FUEL architecture and acceptance](docs/axiom-fuel.md). Run `npm run release:check` and the rollback SQL suite in `supabase/tests/axiom_fuel.sql` before deploying FUEL changes.
