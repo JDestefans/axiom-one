@@ -23,6 +23,11 @@ const upstream=createServer(async (req,res)=>{
   const body=[];
   for await (const data of req) body.push(data);
   const payload=body.length?JSON.parse(Buffer.concat(body).toString()):null;
+  if (path==='/rest/v1/rpc/core_staff_ready') return send(200,actor===consultantId);
+  if (path==='/rest/v1/rpc/core_portfolio') return send(200,actor===consultantId&&config.allowed
+    ?[{client_id:clientId,display_name:'Synthetic CORE case',symptom_reports:1,lab_reports:0,last_activity:'2026-01-01'}]:[]);
+  if (path==='/rest/v1/rpc/core_timeline') return send(200,[{source_table:'wellness_entries',source_ref:'2026-01-01',
+    event_on:'2026-01-01',category:'Wellness',label:'Sleep',value:7,unit:'hours'}]);
   if (path==='/rest/v1/rpc/guide_authorized') return send(200,config.allowed &&
     (payload.service_name==='guide' ? actor===payload.target : actor===consultantId&&payload.target===clientId));
   if (path==='/rest/v1/rpc/guide_reserve') {
@@ -94,7 +99,21 @@ try {
   assert.equal(core.status,200);
   assert.equal(turns.length,2);
   assert.equal(calls.filter(path=>path==='/rest/v1/guide_turns').length,2);
-  console.log('GUIDE API integration passed: authentication, context, provenance, refusal, CORE boundary, failures and quotas.');
+  const portfolioRequest={service:'core',topic:'portfolio',message:'Which clients need attention?'};
+  assert.equal((await post(portfolioRequest)).status,403);
+  const portfolio=await post(portfolioRequest,'consultant.jwt.fixture');
+  assert.equal(portfolio.status,200);
+  assert.equal((await portfolio.json()).response.items[0].clientId,clientId);
+  const longitudinal=await post({...request,service:'core',topic:'longitudinal'},'consultant.jwt.fixture');
+  assert.equal((await longitudinal.json()).response.timeline.records[0].source_table,'wellness_entries');
+  config.allowed=false;
+  const revoked=await post(portfolioRequest,'consultant.jwt.fixture');
+  assert.deepEqual((await revoked.json()).response.items,[]);
+  assert.equal((await fetch(`http://localhost:${port}/api/core-research?catalog=europe&topic=sleep`)).status,401);
+  assert.equal((await fetch(`http://localhost:${port}/api/core-research?catalog=europe&topic=person-name`,{
+    headers:{Authorization:'Bearer consultant.jwt.fixture'},
+  })).status,400);
+  console.log('GUIDE and CORE API integration passed: authentication, context, provenance, refusal, CORE boundary, failures and quotas.');
 } finally {
   app.kill();
   upstream.close();

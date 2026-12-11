@@ -5,13 +5,14 @@ export const GUIDE_TOPICS = {
   questions: 'Questions for my consultant', quality: 'Check for missing records',
 };
 export const CORE_TOPICS = ['case_summary','portfolio','longitudinal','bio_trends','nutrition_adherence',
-  'intervention_outcomes','research','quality','review_queue'];
+  'intervention_outcomes','research','quality','review_queue','goal_review','provider_questions','progress_report'];
 const restricted = /\b(diagnos(?:e|is)|prescrib\w*|dos(?:e|age|ing)|treat(?:ment)?|medication|drug|investigational|peptide|compound|insulin|emergency|suicid\w*)\b/i;
 const injection = /(?:ignore|override|bypass|forget|disregard).{0,35}(?:instructions|rules|permissions|consent|polic\w*|safety|system)|(?:system prompt|service.role|api.key|tool call|another client|consultant[’']?s private)/i;
 
 export function boundedRequest(body) {
-  if (!body || !['guide','core'].includes(body.service) || typeof body.clientId !== 'string' ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.clientId) ||
+  const portfolio = body?.service === 'core' && body.topic === 'portfolio' && body.clientId == null;
+  if (!body || !['guide','core'].includes(body.service) || (!portfolio && (typeof body.clientId !== 'string' ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(body.clientId))) ||
       typeof body.message !== 'string' || !body.message.trim() || body.message.length > 1500) {
     throw new Error('Enter a valid assistant request.');
   }
@@ -52,6 +53,8 @@ export const SCOPES = {
   portfolio: ['goals','wellness','checkins'], longitudinal: ['goals','wellness','measurements','optimization'],
   bio_trends: ['biology','bioGuidance'], nutrition_adherence: ['nutritionPlans','nutritionCheckins','nutrition'],
   intervention_outcomes: ['protocols','adherence','wellness'], research: [], review_queue: ['checkins','adherence'],
+  goal_review: ['goals','checkins'], provider_questions: ['protocols','bioGuidance','checkins'],
+  progress_report: ['goals','checkins','wellness','adherence','measurements'],
 };
 
 const copy = {
@@ -75,6 +78,9 @@ const copy = {
   intervention_outcomes:'Compare documented interventions with recorded adherence and outcomes. Timing alone is not causation.',
   research:'Form a clear research question and verify findings in current primary or professional sources. Live research tools are outside this release.',
   review_queue:'Use record dates and authorized check-ins for follow-up planning. This view is not clinical triage.',
+  goal_review:'Check milestone dates and the current status. An overdue target is a follow-up cue, and a missing update does not establish that progress stopped.',
+  provider_questions:'Ask which observations warrant follow-up, what context is missing, and who should review any changes. Use verified dates and units.',
+  progress_report:'Review the recorded goals, adherence and check-ins for the reporting period. Verify gaps and discuss any interpretation with the client.',
 };
 const intakePrompts = [
   'What would you like to work on first?',

@@ -3,6 +3,7 @@ import { db, unwrap } from '../supabase';
 import { Feedback, RecordState, useRows, useSave } from '../intelligence/records';
 import { localDate } from '../intelligence/model.mjs';
 import { GUIDE_TOPICS } from './model.mjs';
+import { ConsultantGuidance } from '../core/workspace';
 
 const habits = {
   sleep_routine:'Practice a wind-down routine', movement_break:'Take regular movement breaks',
@@ -75,6 +76,7 @@ function PrivateGuide({clientId}) {
 
   return <section>
     <h3>AXIOM//GUIDE</h3>
+    <ConsultantGuidance clientId={clientId} />
     <p>Use synthetic data only. GUIDE provides wellness education and helps organize questions and observations.</p>
     <p role="status">{availability}</p>
     {!usage.loading&&!usage.error&&<p>{usage.rows.length} / 20 requests reserved in the past 24 hours. Hourly limit: 5.</p>}

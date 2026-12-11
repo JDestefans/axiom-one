@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
 import { BioReviewQueue } from './bio/workspace';
 import { FuelReviewQueue } from './fuel/workspace';
+import { CommandCenter } from './core/workspace';
 import IntelligenceWorkspace, { ReviewQueue } from './intelligence/workspace';
 import { db, invokeEnrollment, productionOrigin, unwrap } from './supabase';
 
@@ -240,6 +241,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <article><small>Pending requests</small><h2>{requests.filter(request => request.status === 'pending').length}</h2></article>
         <article><small>Shared goals</small><h2>{goals.length}</h2></article>
       </div>
+      <CommandCenter staffId={profile.id} openClient={openClient} requests={requests} />
       <ReviewQueue staffId={profile.id} openClient={openClient} />
       <BioReviewQueue staffId={profile.id} openClient={openClient} />
       <FuelReviewQueue staffId={profile.id} openClient={openClient} />
@@ -247,7 +249,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <section>
           <h2 ref={dashboardHeading} tabIndex={-1}>{selected.display_name} · Client dashboard</h2>
           <button onClick={() => setSelectedClient(null)}>Close client dashboard</button>
-          <IntelligenceWorkspace key={`${selected.id}:${selectedClient.panel}`} clientId={selected.id} staffId={profile.id} initialPanel={selectedClient.panel} />
+          <IntelligenceWorkspace key={`${selected.id}:${selectedClient.panel}`} clientId={selected.id} staffId={profile.id} initialPanel={selectedClient.panel} openClient={openClient} />
         </section>
       )}
       <h2>Client directory</h2>
@@ -263,7 +265,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         </article>
       ))}
       {!clients.length && <p>No assigned clients with active consent.</p>}
-      <Enrollments requests={requests} role={profile.role} busy={busy} run={run} reload={reload} notify={notify} />
+      <div id="consultant-enrollments"><Enrollments requests={requests} role={profile.role} busy={busy} run={run} reload={reload} notify={notify} /></div>
     </>
   );
 }
@@ -336,7 +338,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.7.0</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.0</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (

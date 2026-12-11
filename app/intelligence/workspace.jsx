@@ -4,6 +4,7 @@ import Messages from './messages';
 import BioWorkspace from '../bio/workspace';
 import FuelWorkspace from '../fuel/workspace';
 import GuideWorkspace from '../guide/workspace';
+import CoreWorkspace from '../core/workspace';
 import Photos from './photos';
 import { Assessments, Feedback, RecordState, Records, useRows, useSave } from './records';
 
@@ -48,8 +49,8 @@ function Summary({ clientId, showMessages }) {
   );
 }
 
-export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview' }) {
-  const [panel, setPanel] = useState(initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
+export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient }) {
+  const [panel, setPanel] = useState(initialPanel.startsWith('core-') ? 'core' : initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
   const staff = Boolean(staffId);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
@@ -94,7 +95,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         </section>
       )}
       <nav aria-label="Client intelligence" className="intelligence-nav">
-        {panels.filter(([key]) => key !== 'photos' || !staff).map(([key, label]) => (
+        {(staff?[...panels,['core','CORE']]:panels).filter(([key]) => key !== 'photos' || !staff).map(([key, label]) => (
           <button key={key} type="button" aria-pressed={key === panel} onClick={() => setPanel(key)}>{label}</button>
         ))}
       </nav>
@@ -106,9 +107,11 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         initialView={initialPanel === 'bio-reports' ? 'reports' : 'overview'} />}
       {panel === 'fuel' && <FuelWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
         initialView={initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily'} />}
+      {panel === 'core' && staff && <CoreWorkspace clientId={clientId} staffId={staffId} openClient={openClient}
+        initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
       {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
-      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide'].includes(panel) &&
+      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
     </div>
   );

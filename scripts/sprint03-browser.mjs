@@ -25,6 +25,15 @@ const consoleErrors = [];
 const photos = new Map();
 const originals = new Map();
 let guideAtLimit=false;
+const coreTimeline=[
+  {source_table:'wellness_entries',source_ref:'2026-12-01',event_on:'2026-12-01',category:'Wellness',label:'Sleep',value:6,unit:'hours'},
+  {source_table:'protocol_entries',source_ref:'synthetic-intervention',event_on:'2026-12-03',category:'PROTOCOL',label:'Synthetic intervention',details:'Documentation date'},
+  {source_table:'wellness_entries',source_ref:'2026-12-06',event_on:'2026-12-06',category:'Wellness',label:'Sleep',value:7,unit:'hours'},
+];
+const coreRow={client_id:clientId,display_name:'Synthetic Client',assessment_due:'2026-12-01',
+  symptom_reports:1,weekly_checkins:1,unread_messages:1,lab_reports:0,pending_actions:1,goal_milestones:1,
+  nutrition_complete:2,nutrition_in_target:1,last_activity:'2026-12-08'};
+
 function syntheticPDF() {
   const stream = 'BT /F1 14 Tf 35 100 Td (Glucose 101 mg/dL) Tj ET';
   const objects = [
@@ -77,6 +86,17 @@ async function session(staff) {
     if (guideAtLimit) return route.fulfill({status:429,json:{error:'Assistant usage limit reached. Try again later.'}});
     assert(req.headers().authorization?.startsWith('Bearer '));
     const input=req.postDataJSON();
+    if (input.service==='core') {
+      assert(staff && rows.guide_consents?.[0]?.core_enabled);
+      const portfolio=input.topic==='portfolio' && !input.clientId;
+      if(!portfolio) assert.equal(input.clientId,clientId);
+      return route.fulfill({status:200,json:{
+        response:{...composeResponse(input.topic),...(portfolio?{
+          items:[{clientId,name:'Synthetic Client',reasons:[{count:1,label:'Symptom reports for review'}]}],
+        }:{timeline:{since:'2026-09-13',through:'2026-12-11',records:coreTimeline}})},
+        provenance:{provider:'synthetic',model:'rules-v1',version:'guide-v1'},
+      }});
+    }
     assert.equal(input.clientId,clientId);
     const topic=requestTopic({message:input.message,requestedTopic:input.topic},'chat');
     const response=composeResponse(topic);
@@ -84,6 +104,15 @@ async function session(staff) {
     rows.guide_turns.unshift({id:'guide-turn-'+rows.guide_turns.length,client_id:clientId,conversation_id:input.conversationId,
       message:input.message,response,provider:'synthetic',model:'rules-v1',prompt_version:'guide-v1',created_at:priorityAt});
     return route.fulfill({status:200,json:{response,provenance:{provider:'synthetic',model:'rules-v1'}}});
+  });
+
+  await context.route(origin+'/api/core-research?*',async route=>{
+    assert(staff);
+    const url=new URL(route.request().url());
+    assert.equal(url.searchParams.get('topic'),'sleep');
+    return route.fulfill({status:200,json:{source:'Europe PMC',retrievedAt:'2026-12-11T00:00:00Z',
+      items:[{id:'12345',title:'Synthetic indexed review',date:'2026-01-01',design:'Evidence synthesis',
+        url:'https://europepmc.org/article/MED/12345',summary:'Synthetic abstract excerpt.',limitation:'Verify the study design.'}]}});
   });
 
   await context.route(/\/(auth|rest|storage)\/v1\//, async route => {
@@ -109,6 +138,21 @@ async function session(staff) {
         client_id: clientId, display_name: 'Synthetic Client', side_effect_reports: 1,
         checkins: 1, messages: 1, latest_at: priorityAt,
       }]);
+    }
+    if (path==='/rest/v1/rpc/core_portfolio') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[coreRow]:[]);
+    if (path==='/rest/v1/rpc/core_case_access') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[{client_id:clientId}]:[]);
+    if (path==='/rest/v1/rpc/core_timeline') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?coreTimeline:[]);
+    if (path==='/rest/v1/rpc/core_decide_item') {
+      assert(staff&&rows.guide_consents?.[0]?.core_enabled);
+      const data=req.postDataJSON();
+      const item=rows.core_case_items.find(row=>row.id===data.target);
+      item.state=data.choice==='approve'?'approved':'dismissed';
+      item.core_decisions=[{id:'core-decision',decision:data.choice,rationale:data.reason,created_at:priorityAt}];
+      if(item.kind==='recommendation'&&data.choice==='approve'){
+        rows.core_client_guidance??=[];
+        rows.core_client_guidance.push({id:'published-core-message',client_id:clientId,topic:item.education_topic,created_at:priorityAt});
+      }
+      return reply(null);
     }
     if (path === '/rest/v1/rpc/guide_approve') {
       assert(!staff);
@@ -211,7 +255,7 @@ async function session(staff) {
       const single = model === 'bio_reports' || model === 'guide_conversations';
       if (model==='guide_shared_summaries') data.shared=true;
       rows[model].unshift({ id: model + '-' + rows[model].length, consultant_id: consultantId, sender_id: id, actor_id: id,
-        submitted_at: '2026-12-09T00:00:00Z', created_at: priorityAt, sent_at: '2026-12-09T00:00:00Z', status: 'proposed', ...data });
+        submitted_at: '2026-12-09T00:00:00Z', created_at: priorityAt, sent_at: '2026-12-09T00:00:00Z', status: 'proposed', ...(model==='core_case_items'?{state:'pending',origin:'manual'}:{}), ...data });
       if (single) return reply(rows[model][0], 201);
       return route.fulfill({ status: 201, headers: replies });
     }
@@ -231,7 +275,7 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.7.0').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.8.0').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -571,8 +615,55 @@ try {
   await button('Daily check-in');
   await page.getByText('Assistant usage limit reached. Try again later.').waitFor();
 
+  guideAtLimit=false;
+  assert.equal(await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).count(),0);
+  await button('Allow CORE context consent');
+  await page.getByText('Consent saved.').waitFor();
+  await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).waitFor();
+  await staff.getByRole('button',{name:'Ask CORE about the portfolio'}).click();
+  await staff.getByRole('button',{name:'Which clients require my attention this week?'}).click();
+  await staff.getByRole('button',{name:'Ask CORE',exact:true}).click();
+  await staff.getByText('CORE response ready.').waitFor();
+  await staff.getByRole('button',{name:'Open case for Synthetic Client'}).click();
+  await staff.getByRole('heading',{name:'AXIOM//CORE case workspace'}).waitFor();
+
+  const nav=staff.getByRole('navigation',{name:'CORE workspace'});
+  await nav.getByRole('button',{name:'Client timeline'}).click();
+  await staff.getByLabel('Compare around a documented intervention',{exact:true}).selectOption('2026-12-03');
+  await staff.getByText(/before 6.00 .*after 7.00/).waitFor();
+  await staff.getByRole('button',{name:'Queue observation for review'}).first().click();
+  await staff.getByText('Source-backed observation queued for review.').waitFor();
+
+  await nav.getByRole('button',{name:'Case file'}).click();
+  await staff.getByLabel('Case item type',{exact:true}).selectOption('recommendation');
+  await staff.getByLabel('Case title',{exact:true}).fill('Synthetic CORE education');
+  await staff.getByLabel('Internal case notes',{exact:true}).fill('Synthetic internal note only');
+  await staff.getByRole('button',{name:'Save case item'}).click();
+  await staff.getByText('Case item saved.').waitFor();
+  assert.equal(rows.core_client_guidance?.length??0,0);
+  await staff.getByRole('button',{name:'Review Synthetic CORE education'}).click();
+  await staff.getByLabel('Decision reason',{exact:true}).fill('Reviewed the preset education');
+  staff.once('dialog',dialog=>dialog.accept());
+  await staff.getByRole('button',{name:'Record decision'}).click();
+  await staff.getByText(/recommendation · approved/).waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.getByText('Try keeping a brief record of sleep, energy, and recovery before your next check-in.').waitFor();
+  assert.equal(await page.getByText('Synthetic internal note only').count(),0);
+
+  await nav.getByRole('button',{name:'Evidence research'}).click();
+  await staff.getByLabel('Research source',{exact:true}).selectOption('europe');
+  await staff.getByRole('button',{name:'Find published records'}).click();
+  await staff.getByRole('link',{name:'Open source record 12345'}).waitFor();
+  assert.equal(await staff.getByRole('link',{name:'Open source record 12345'}).getAttribute('href'),'https://europepmc.org/article/MED/12345');
+  await button('Revoke CORE context consent');
+  await page.getByText('Consent revoked.',{exact:true}).waitFor();
+  await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await staff.getByText('CORE consent is required for this case.').waitFor();
+  await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).waitFor({state:'hidden'});
+
   assert.deepEqual(consoleErrors, []);
-  console.log('Sprint 03, BIO, FUEL and GUIDE client and consultant browser flows passed.');
+  console.log('Sprint 03, BIO, FUEL, GUIDE and CORE client and consultant browser flows passed.');
   await consultant.context.close();
 } finally {
   await client.context.close();
