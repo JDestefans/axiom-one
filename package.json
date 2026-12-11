@@ -11,7 +11,7 @@
     "release:check": "node scripts/release-check.mjs",
     "test:integration": "node scripts/guide-integration.mjs",
     "commercial:check": "node scripts/check-commercial-readiness.mjs",
-    "test:agreements:db": "node scripts/test-agreement-db.mjs"
+    "test:candidate:db": "node scripts/supabase-candidate-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",

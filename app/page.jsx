@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
 import AgreementGate from './agreements';
 import ClientExport from './client-export';
+import SandboxMembership from './sandbox-membership';
 import { BioReviewQueue } from './bio/workspace';
 import { FuelReviewQueue } from './fuel/workspace';
 import { CommandCenter } from './core/workspace';
@@ -243,6 +244,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <article><small>Pending requests</small><h2>{requests.filter(request => request.status === 'pending').length}</h2></article>
         <article><small>Shared goals</small><h2>{goals.length}</h2></article>
       </div>
+      {process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX==='true'&&profile.role==='admin'&&<SandboxMembership admin/>}
       <CommandCenter staffId={profile.id} openClient={openClient} requests={requests} />
       <ReviewQueue staffId={profile.id} openClient={openClient} />
       <BioReviewQueue staffId={profile.id} openClient={openClient} />
@@ -379,7 +381,10 @@ export default function Home() {
               <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
               <h2>My goals</h2>
               {goals.map(goal => <article key={goal.id}>{goal.title} · {goal.status}</article>)}
-            </section><ClientExport clientId={user.id} {...{busy,run}}/></AgreementGate>
+            </section>
+              {process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX==='true'&&<SandboxMembership/>}
+              <ClientExport clientId={user.id} {...{busy,run}}/>
+            </AgreementGate>
           ) : (
             <section>
               <h1>Welcome, {profile.display_name}</h1>

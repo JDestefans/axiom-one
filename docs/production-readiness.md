@@ -29,7 +29,8 @@
 | D8 Business and insurance | Blocked | Owner confirmation of entity, licensing, insurance and tax controls required. |
 | E Native release | Blocked | Preview bundle available. Apple signing, device UAT, security remediation, store assets and approvals remain. |
 | F1–F3 Device integrations | In development | Synthetic ingestion contract. Device permissions, verified source access and live adapters pending. |
-| G1–G3 Membership, operations and email | Not started | Price, refund policy, admin roles, provider accounts and verified sending domain needed. No charge or live provider enabled. |
+| G1–G2 Membership and business operations | In development | Synthetic membership events and administrator MFA summary tested. Pricing, refunds, grace rules, live provider approval and reconciliation remain. |
+| G3 Transactional communications | In development | Privacy-minimized templates prepared. Provider account, delivery automation and verified sending domain remain. |
 | G4 Public site | In development | Public information page prepared. Approved terms/privacy, support contact and inquiry handling required. |
 | H1–H2 Auth, authorization and storage | Tested | Six existing transactional DB suites, MFA, consent and private bucket tests; comprehensive endpoint, caching and URL lifecycle audit remains. |
 | H3–H6 Security and governance | In development | Web audit clean at baseline. Mobile dependency findings, separate environments, history scan, retention workflows and independent review remain. |

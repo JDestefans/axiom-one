@@ -16,11 +16,15 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 try {
   const dir='supabase/migrations';
   const setupMigrations = readdirSync(dir).filter(name =>
-    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql')));
-  assert.equal(setupMigrations.length,7);
+    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql')));
+  assert.equal(setupMigrations.length,8);
   for(const file of setupMigrations) {
     await db.exec(readFileSync(dir+'/'+file,'utf8'));
   }
+  const sandbox=await db.exec('begin;'+readFileSync('supabase/tests/sandbox_membership.sql','utf8')+'rollback;');
+  const membershipEvidence=sandbox.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
+  assert.ok(membershipEvidence);
+  console.log(membershipEvidence.result);
   const results=await db.exec('begin;'+readFileSync('supabase/tests/client_agreements.sql','utf8')+'commit;');
   const evidence=results.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
   assert.ok(evidence);

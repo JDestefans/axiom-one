@@ -24,6 +24,8 @@ jobs:
       - run: npm ci --prefix apps/mobile
       - run: npx playwright-core install --with-deps chromium
       - run: npm run release:check
+        env:
+          NEXT_PUBLIC_AXIOM_BILLING_SANDBOX: "true"
       - run: npm --prefix apps/mobile run check
       - run: npm --prefix apps/mobile test
       - run: npm exec -- expo export --platform all --output-dir dist/all --max-workers 2

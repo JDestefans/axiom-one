@@ -5,6 +5,7 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
+const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
 const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const clientId = '10000000-0000-4000-8000-000000000001';
 const consultantId = '10000000-0000-4000-8000-000000000002';
@@ -135,7 +136,16 @@ async function session(staff) {
     });
     if (path === '/rest/v1/profiles') {
       return reply(url.searchParams.has('role') ? [{ id: clientId, display_name: 'Synthetic Client' }] :
-        [{ id, display_name: staff ? 'Synthetic Consultant' : 'Synthetic Client', active: true, role: staff ? 'consultant' : 'client' }]);
+        [{ id, display_name: staff ? 'Synthetic Consultant' : 'Synthetic Client', active: true, role: staff ? (billingSandbox ? 'admin' : 'consultant') : 'client' }]);
+    }
+    if (path === '/rest/v1/rpc/sandbox_membership_account') {
+      assert(!staff);
+      return reply({mode:'synthetic',plan:{currency:'USD',amount_minor:1234},membership:{status:'cancel_scheduled'},events:[]});
+    }
+    if (path === '/rest/v1/rpc/sandbox_business_summary') {
+      assert(staff);
+      return reply({mode:'synthetic',plan:{currency:'USD',amount_minor:1234},active_memberships:1,past_due:0,
+        pending_invitations:0,paid_events:1,refund_events:0});
     }
     if (path === '/rest/v1/rpc/agreement_catalog') return reply(staff ? [] : [agreement]);
     if (path === '/rest/v1/rpc/accept_client_agreement') {
@@ -307,6 +317,10 @@ async function session(staff) {
     assert.match(readFileSync(await receipt.path(),'utf8'),/Synthetic agreement body\./);
   }
   await page.getByRole('heading', { name: staff ? 'Welcome, Synthetic Consultant' : 'Welcome, Synthetic Client' }).waitFor();
+  if (billingSandbox) {
+    await page.getByRole('heading',{name:staff?'Business operations sandbox':'Membership sandbox'}).waitFor();
+    await page.getByText(staff?'Active memberships · 1':'Membership state · cancel scheduled').waitFor();
+  }
   return { page, context };
 }
 

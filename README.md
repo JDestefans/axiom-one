@@ -34,6 +34,7 @@ See [Sprint 06 closeout](docs/sprint-06-closeout.md), [CORE architecture and acc
 - [Production readiness register](docs/production-readiness.md)
 - [Release, incident response and recovery](docs/production-operations.md)
 - [Agreement publishing and acceptance controls](docs/legal/operations.md)
+- [Synthetic membership and billing handoff](docs/sandbox-membership.md)
 - [Native build and TestFlight preparation](docs/sprint-08-native.md)
 
 Run `npm run commercial:check` for the mandatory acceptance gate. Development regression checks remain available through `npm run release:check`. Approved agreement versions are managed separately from source-controlled legal drafts.

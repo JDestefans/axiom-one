@@ -13,7 +13,7 @@ async function command(...args) {
 }
 
 await command('npm',['test']);
-await command('npm',['run','test:agreements:db']);
+await command('npm',['run','test:candidate:db']);
 await command('npm',['audit','--omit=dev']);
 await command('npm',['run','build']);
 const port = Number(process.env.AXIOM_GATE_PORT ?? 3011);
