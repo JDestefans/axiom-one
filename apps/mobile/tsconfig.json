@@ -1,0 +1,12 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "types": ["node", "react"],
+    "moduleResolution": "bundler"
+  },
+  "include": ["app/**/*.tsx", "src/**/*", "expo-env.d.ts"]
+}

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { existsSync } from "node:fs";
 import { chromium } from 'playwright-core';
 import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const clientId = '10000000-0000-4000-8000-000000000001';
 const consultantId = '10000000-0000-4000-8000-000000000002';
 const seed = {
@@ -275,7 +276,7 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.8.0').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.8.1').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

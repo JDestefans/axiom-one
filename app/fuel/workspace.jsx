@@ -4,8 +4,8 @@ import { Feedback, RecordState, useRows, useSave } from '../intelligence/records
 import { localDate } from '../intelligence/model.mjs';
 import { FoodLog, CheckIn } from './records';
 import { FuelSettings } from './settings';
-import { Plans, Targets, planState } from './plans';
-import { dayTotals, estimate, goals, kgToPounds, nutritionAnalysis } from './model.mjs';
+import { Plans, Targets } from './plans';
+import { dayTotals, estimate, goals, kgToPounds, nutritionAnalysis, planState } from './model.mjs';
 
 const tabs = [['daily','Daily nutrition'],['inputs','Planning inputs'],['plans','Targets and reviews'],['progress','Progress and context']];
 function earlier(day, offset) {

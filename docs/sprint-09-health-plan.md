@@ -1,0 +1,8 @@
+# Sprint 09 health integration plan
+
+1. Confirm data types, purpose, retention and a synthetic staging project. Start with read-only HealthKit steps, body mass and resting heart rate. Exclude other data types until approved. Add HealthKit entitlements only to a separately tested native build.
+2. Build an iOS adapter beside `apps/mobile/src/health-contract.mjs`. Keep Health Connect separate behind the same interface. Each type has its own opt-in. Expose permission, last sync, record provenance, disconnect controls and OS settings instructions.
+3. Store canonical units, start/end timestamps, time zone offsets where available, provider and external identifiers. Use uniqueness constraints, client ownership and RLS server-side. Validate units, ranges, timestamp skew and provider signatures at ingestion. Run repeated ingestion to prove idempotency. Preserve corrections and withdrawals in an audit trail.
+4. Add revocable per-type sharing and server-side read checks for BIO, FUEL, GUIDE and CORE. Device connectivity does not grant consultant or AI access. Begin with review-before-import and add background cursor-based sync only after retention and conflict tests.
+5. Use the synthetic adapter to test deduplication, delayed events, DST, revoked access, source conflict and partial device permission. Run physical device permission and disconnect tests prior to TestFlight.
+6. Treat Garmin, WHOOP, Oura, Fitbit and CGM as independent adapters. Verify access, contracts, OAuth scopes, webhook integrity, cost and data retention before enabling any real connector. Display observational trends and source quality without implying medical causation.

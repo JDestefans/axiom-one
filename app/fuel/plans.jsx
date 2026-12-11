@@ -1,19 +1,9 @@
 import { db, unwrap } from '../supabase';
 import { Feedback, RecordState, useSave } from '../intelligence/records';
-import { bounds, goals, validatePlan } from './model.mjs';
+import { bounds, goals, validatePlan, planState } from './model.mjs';
 
 const labels = { kcal:'Target calories', protein_g:'Target protein (g)', carbs_g:'Target carbohydrate (g)',
   fat_g:'Target fat (g)', fiber_g:'Target fiber (g)', water_ml:'Target water (mL)' };
-
-export function planState(plan) {
-  const decisions = plan.fuel_plan_decisions ?? [];
-  if (decisions.some(item => item.decision === 'decline')) return 'Declined';
-  const roles = new Set(decisions.filter(item => item.decision === 'approve').map(item => item.actor_role));
-  if (roles.has('client') && roles.has('consultant')) return 'Approved';
-  if (roles.has('client')) return 'Awaiting consultant approval';
-  if (roles.has('consultant')) return 'Awaiting client approval';
-  return 'Proposed';
-}
 
 export function Targets({ plan }) {
   return <dl className="record-values">

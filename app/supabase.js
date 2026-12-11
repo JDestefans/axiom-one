@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
+import { publicBackend } from '../shared/platform.mjs';
 
-export const productionOrigin = 'https://axiom-one-sable-nine.vercel.app';
+export const productionOrigin = publicBackend.portal;
 
 export const db = typeof window === 'undefined' ? null : createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://bwkutvqrkyfbwjbycmcg.supabase.co',
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_FqI1GWyLfeFi6Yk0_PTbeA_hBS3vynN',
+  process.env.NEXT_PUBLIC_SUPABASE_URL || publicBackend.url,
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || publicBackend.publishableKey,
   {
     auth: {
       persistSession: true,

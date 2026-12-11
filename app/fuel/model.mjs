@@ -137,3 +137,13 @@ export function foodCandidate({ provider, externalId, label, serving, nutrients 
   if (!Object.keys(values).length) throw new Error('Provide at least one nutrient value.');
   return { provider, externalId, label, serving, values };
 }
+
+export function planState(plan) {
+  const decisions = plan.fuel_plan_decisions ?? [];
+  if (decisions.some(item => item.decision === 'decline')) return 'Declined';
+  const roles = new Set(decisions.filter(item => item.decision === 'approve').map(item => item.actor_role));
+  if (roles.has('client') && roles.has('consultant')) return 'Approved';
+  if (roles.has('client')) return 'Awaiting consultant approval';
+  if (roles.has('consultant')) return 'Awaiting client approval';
+  return 'Proposed';
+}

@@ -1,0 +1,9 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "build": {
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "AXIOM_ENV": "development" } },
+    "preview": { "distribution": "internal", "env": { "AXIOM_ENV": "preview" }, "android": { "buildType": "apk" } },
+    "production": { "distribution": "store", "env": { "AXIOM_ENV": "production" } }
+  },
+  "submit": { "production": {} }
+}
