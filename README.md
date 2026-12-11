@@ -24,3 +24,5 @@ The interview guide may select an approved unanswered prompt. The default guide 
 See [Sprint 03 acceptance](docs/sprint-03-acceptance.md) and [AXIOM//BIO architecture and acceptance](docs/axiom-bio.md). Run `supabase/tests/axiom_bio.sql` in a rolled-back transaction to verify the BIO data policies.
 
 See [Sprint 04 closeout](docs/sprint-04-closeout.md) and [FUEL architecture and acceptance](docs/axiom-fuel.md). Run `npm run release:check` and the rollback SQL suite in `supabase/tests/axiom_fuel.sql` before deploying FUEL changes.
+
+See [Sprint 05 closeout](docs/sprint-05-closeout.md) and [GUIDE architecture and acceptance](docs/axiom-guide.md). The release gate includes `npm run test:integration` for the assistant API with a synthetic Supabase fixture. Run `supabase/tests/axiom_guide.sql` in a rolled-back transaction to verify real database authorization, quotas and approval behavior.

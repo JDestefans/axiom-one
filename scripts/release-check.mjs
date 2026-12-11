@@ -30,3 +30,5 @@ try {
 } finally {
   server.kill();
 }
+
+await command('npm',['run','test:integration']);

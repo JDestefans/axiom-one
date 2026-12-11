@@ -3,6 +3,7 @@ import { db, unwrap } from '../supabase';
 import Messages from './messages';
 import BioWorkspace from '../bio/workspace';
 import FuelWorkspace from '../fuel/workspace';
+import GuideWorkspace from '../guide/workspace';
 import Photos from './photos';
 import { Assessments, Feedback, RecordState, Records, useRows, useSave } from './records';
 
@@ -10,7 +11,7 @@ const panels = [
   ['overview', 'Overview'], ['profile', 'Profile'], ['intake', 'Intake'],
   ['optimization', 'Optimization'], ['vector', 'VECTOR'], ['protocol', 'PROTOCOL'],
   ['measurements', 'Measurements'], ['photos', 'Private photos'], ['wellness', 'Daily wellness'],
-  ['weekly', 'Weekly check-ins'], ['messages', 'Messages'], ['bio', 'BIO'], ['fuel', 'FUEL'],
+  ['weekly', 'Weekly check-ins'], ['messages', 'Messages'], ['bio', 'BIO'], ['fuel', 'FUEL'], ['guide', 'GUIDE'],
 ];
 
 function Summary({ clientId, showMessages }) {
@@ -105,8 +106,9 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         initialView={initialPanel === 'bio-reports' ? 'reports' : 'overview'} />}
       {panel === 'fuel' && <FuelWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
         initialView={initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily'} />}
+      {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
-      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel'].includes(panel) &&
+      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
     </div>
   );
