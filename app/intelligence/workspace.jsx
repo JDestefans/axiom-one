@@ -45,8 +45,8 @@ function Summary({ clientId, showMessages }) {
   );
 }
 
-export default function IntelligenceWorkspace({ clientId, staffId, sharing }) {
-  const [panel, setPanel] = useState('overview');
+export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview' }) {
+  const [panel, setPanel] = useState(initialPanel);
   const staff = Boolean(staffId);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
@@ -119,23 +119,41 @@ export function ReviewQueue({ staffId, openClient }) {
       {state.rows.map(row => (
         <article key={row.client_id}>
           <strong>{row.display_name}</strong>
-          <p>{row.side_effect_reports} side-effect reports · {row.checkins} check-ins · {row.messages} messages</p>
+          <p>Latest activity {new Date(row.latest_at).toLocaleString()}</p>
           <div className="actions">
+            {row.side_effect_reports > 0 && <button onClick={() => openClient(row.client_id, 'protocol')}>
+              View side-effect reports ({row.side_effect_reports})
+            </button>}
+            {row.checkins > 0 && <button onClick={() => openClient(row.client_id, 'weekly')}>
+              View check-ins ({row.checkins})
+            </button>}
+            {row.messages > 0 && <button onClick={() => openClient(row.client_id, 'messages')}>
+              View messages ({row.messages})
+            </button>}
             <button onClick={() => openClient(row.client_id)}>Open client dashboard</button>
-            <button disabled={busy} onClick={() => void save(async () => {
-              const table = db.from('consultant_reviews');
-              const previous = unwrap(await table.select('reviewed_through')
-                .eq('client_id', row.client_id).eq('consultant_id', staffId).maybeSingle());
-              if (!previous) {
-                unwrap(await db.from('consultant_reviews').insert({
-                  client_id: row.client_id, reviewed_through: row.latest_at,
-                }));
-              } else if (Date.parse(previous.reviewed_through) < Date.parse(row.latest_at)) {
+            <button disabled={busy} onClick={() => {
+              const through = new Date(row.latest_at).toLocaleString();
+              if (!window.confirm(`Mark all queued activity through ${through} reviewed? Newer activity stays in the queue.`)) return;
+              void save(async () => {
+                const table = db.from('consultant_reviews');
+                const key = { client_id: row.client_id, consultant_id: staffId };
+                const previous = unwrap(await table.select('reviewed_through').match(key).maybeSingle());
+                if (!previous) {
+                  const result = await db.from('consultant_reviews').insert({
+                    client_id: row.client_id, reviewed_through: row.latest_at,
+                  });
+                  if (result.error?.code !== '23505') {
+                    unwrap(result);
+                    state.refresh();
+                    return;
+                  }
+                }
+                // Compare timestamps in Postgres to retain sub-millisecond precision.
                 unwrap(await db.from('consultant_reviews').update({ reviewed_through: row.latest_at })
-                  .eq('client_id', row.client_id).eq('consultant_id', staffId).lt('reviewed_through', row.latest_at));
-              }
-              state.refresh();
-            }, 'Marked reviewed.')}>Mark reviewed</button>
+                  .match(key).lt('reviewed_through', row.latest_at));
+                state.refresh();
+              }, 'Marked reviewed.');
+            }}>Mark reviewed</button>
           </div>
         </article>
       ))}

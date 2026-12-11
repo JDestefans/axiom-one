@@ -20,6 +20,7 @@ const replies = {
 };
 const consoleErrors = [];
 const photos = new Map();
+let priorityAt = '2026-12-09T00:00:00.000001Z';
 
 async function session(staff) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -50,9 +51,9 @@ async function session(staff) {
         [{ id, display_name: staff ? 'Synthetic Consultant' : 'Synthetic Client', active: true, role: staff ? 'consultant' : 'client' }]);
     }
     if (path === '/rest/v1/rpc/client_review_priorities') {
-      return reply(!rows.client_intelligence_consents?.[0]?.granted || !rows.weekly_checkins?.length || rows.consultant_reviews?.length ? [] : [{
+      return reply(!rows.client_intelligence_consents?.[0]?.granted || !rows.weekly_checkins?.length || rows.consultant_reviews?.[0]?.reviewed_through >= priorityAt ? [] : [{
         client_id: clientId, display_name: 'Synthetic Client', side_effect_reports: 1,
-        checkins: 1, messages: 1, latest_at: '2026-12-09T00:00:00Z',
+        checkins: 1, messages: 1, latest_at: priorityAt,
       }]);
     }
     if (path.startsWith('/storage/v1/object/list/')) {
@@ -79,7 +80,8 @@ async function session(staff) {
     const model = path.split('/').at(-1);
     rows[model] ??= [];
     const accepted = row => [...url.searchParams].every(([key, value]) =>
-      value.startsWith('eq.') && key !== 'select' ? String(row[key]) === value.slice(3) : true);
+      value.startsWith('eq.') ? String(row[key]) === value.slice(3)
+        : value.startsWith('lt.') ? String(row[key]) < value.slice(3) : true);
     if (req.method() === 'POST') {
       const data = req.postDataJSON();
       rows[model].unshift({ id: model + '-' + rows[model].length, consultant_id: consultantId, sender_id: id,
@@ -96,7 +98,7 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.4.1').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.4.2').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -207,7 +209,13 @@ try {
   await page.getByText('Synthetic next step').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await staff.getByText('1 side-effect reports', { exact: false }).waitFor();
+  await staff.getByRole('button', { name: 'View check-ins (1)' }).click();
+  await staff.getByRole('heading', { name: 'Weekly check-ins' }).waitFor();
+  await staff.getByText('Synthetic next step').waitFor();
+  await staff.getByRole('button', { name: 'View messages (1)' }).click();
+  await staff.getByText('Synthetic thread message').waitFor();
+  await staff.getByRole('button', { name: 'View side-effect reports (1)' }).click();
+  await staff.getByRole('heading', { name: 'AXIOM//PROTOCOL' }).waitFor();
   await consultant.page.getByRole('heading', { name: 'Synthetic Client · Client dashboard' }).waitFor();
   assert.equal(await consultant.page.getByRole('button', { name: 'Private photos' }).count(), 0);
   await consultant.page.getByRole('button', { name: 'PROTOCOL', exact: true }).click();
@@ -227,8 +235,22 @@ try {
   await button('Allow client intelligence sharing');
   await page.getByText('Client intelligence sharing allowed.').waitFor();
   await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  staff.once('dialog', dialog => dialog.dismiss());
+  await staff.getByRole('button', { name: 'Mark reviewed' }).click();
+  assert.equal(rows.consultant_reviews?.length ?? 0, 0);
+  const firstActivity = priorityAt;
+  staff.once('dialog', async dialog => {
+    priorityAt = '2026-12-09T00:00:00.000002Z';
+    await dialog.accept();
+  });
+  await staff.getByRole('button', { name: 'Mark reviewed' }).click();
+  await staff.getByText('Marked reviewed.', { exact: true }).waitFor();
+  assert.equal(rows.consultant_reviews[0].reviewed_through, firstActivity);
+
+  staff.once('dialog', dialog => dialog.accept());
   await staff.getByRole('button', { name: 'Mark reviewed' }).click();
   await staff.getByText('No new activity to review.').waitFor();
+  assert.equal(rows.consultant_reviews[0].reviewed_through, priorityAt);
 
   assert.deepEqual(consoleErrors, []);
   console.log('Sprint 03 responsive client and consultant browser flows passed.');

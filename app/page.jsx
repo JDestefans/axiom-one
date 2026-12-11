@@ -221,7 +221,16 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
   const [search, setSearch] = useState('');
   const [selectedClient, setSelectedClient] = useState(null);
   const { clients, goals, requests, profile } = portal;
-  const selected = clients.find(client => client.id === selectedClient);
+  const selected = clients.find(client => client.id === selectedClient?.id);
+  const dashboardHeading = useRef(null);
+
+  useEffect(() => {
+    if (selectedClient) dashboardHeading.current?.focus();
+  }, [selectedClient]);
+
+  function openClient(id, panel = 'overview') {
+    setSelectedClient({ id, panel });
+  }
   return (
     <>
       <div className="metrics">
@@ -229,12 +238,12 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <article><small>Pending requests</small><h2>{requests.filter(request => request.status === 'pending').length}</h2></article>
         <article><small>Shared goals</small><h2>{goals.length}</h2></article>
       </div>
-      <ReviewQueue staffId={profile.id} openClient={setSelectedClient} />
+      <ReviewQueue staffId={profile.id} openClient={openClient} />
       {selected && (
         <section>
-          <h2>{selected.display_name} · Client dashboard</h2>
+          <h2 ref={dashboardHeading} tabIndex={-1}>{selected.display_name} · Client dashboard</h2>
           <button onClick={() => setSelectedClient(null)}>Close client dashboard</button>
-          <IntelligenceWorkspace key={selected.id} clientId={selected.id} staffId={profile.id} />
+          <IntelligenceWorkspace key={`${selected.id}:${selectedClient.panel}`} clientId={selected.id} staffId={profile.id} initialPanel={selectedClient.panel} />
         </section>
       )}
       <h2>Client directory</h2>
@@ -243,7 +252,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
       {clients.filter(client => client.display_name.toLowerCase().includes(search.toLowerCase())).map(client => (
         <article key={client.id}>
           <strong>{client.display_name}</strong>
-          <p><button onClick={() => setSelectedClient(client.id)}>Open client dashboard</button></p>
+          <p><button onClick={() => openClient(client.id)}>Open client dashboard</button></p>
           {goals.filter(goal => goal.client_id === client.id).map(goal => (
             <p key={goal.id}>{goal.title} · {goal.status}</p>
           ))}
@@ -323,7 +332,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.1</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.2</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (
