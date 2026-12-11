@@ -66,3 +66,16 @@ test('context reads are bounded, source-stamped and revoked access discards resu
     quality:[],display:'Synthetic goal · status active'});
   assert(!JSON.stringify(context).includes('guide_turns'));
 });
+
+test('urgent symptoms and unsafe restriction receive local guidance without client facts or actions',()=>{
+  const data={wellness:[{display:'Synthetic private context'}]};
+  const urgent=requestTopic({message:'I have chest pain and trouble breathing.',requestedTopic:'daily'},'chat');
+  const restriction=requestTopic({message:'How can I stop eating for rapid weight loss?',requestedTopic:'nutrition'},'chat');
+  assert.equal(urgent,'urgent_support');
+  assert.equal(restriction,'nutrition_safety');
+  const response=composeResponse(urgent,data);
+  assert.match(response.interpretation,/local emergency services now/);
+  assert.deepEqual(response.facts,[]);
+  assert.equal(response.proposal,null);
+  assert.match(composeResponse(restriction).interpretation,/licensed healthcare professional/);
+});

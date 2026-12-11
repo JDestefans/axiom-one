@@ -13,6 +13,7 @@ async function command(...args) {
 }
 
 await command('npm',['test']);
+await command('npm',['run','test:agreements:db']);
 await command('npm',['audit','--omit=dev']);
 await command('npm',['run','build']);
 const port = Number(process.env.AXIOM_GATE_PORT ?? 3011);
@@ -26,6 +27,18 @@ try {
     await delay(300);
   }
   if (!ready || server.exitCode!==null) throw new Error('The built app did not start for browser verification.');
+  const health = await fetch(origin + '/api/health');
+  if (!health.ok || (await health.json()).status !== 'ok' || !health.headers.get('cache-control')?.includes('no-store')) {
+    throw new Error('Liveness response failed verification.');
+  }
+  if (!health.headers.get('content-security-policy')?.includes("frame-ancestors 'none'") ||
+      health.headers.get('x-content-type-options') !== 'nosniff') {
+    throw new Error('Required HTTP response headers are missing.');
+  }
+  const landing = await fetch(origin + '/about');
+  if (!landing.ok || !(await landing.text()).includes('Membership is invitation-only')) {
+    throw new Error('The public information page failed verification.');
+  }
   await command('npm',['run','test:browser'],{...process.env,AXIOM_LOCAL:origin});
 } finally {
   server.kill();

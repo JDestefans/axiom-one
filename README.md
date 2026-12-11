@@ -28,3 +28,12 @@ See [Sprint 04 closeout](docs/sprint-04-closeout.md) and [FUEL architecture and 
 See [Sprint 05 closeout](docs/sprint-05-closeout.md) and [GUIDE architecture and acceptance](docs/axiom-guide.md). The release gate includes `npm run test:integration` for the assistant API with a synthetic Supabase fixture. Run `supabase/tests/axiom_guide.sql` in a rolled-back transaction to verify real database authorization, quotas and approval behavior.
 
 See [Sprint 06 closeout](docs/sprint-06-closeout.md), [CORE architecture and acceptance](docs/axiom-core.md), and the [Sprint 08 native mobile plan](docs/sprint-08-mobile-plan.md). Verify the additive CORE migration with `supabase/tests/axiom_core.sql` inside a rolled-back transaction.
+
+## Commercial readiness
+
+- [Production readiness register](docs/production-readiness.md)
+- [Release, incident response and recovery](docs/production-operations.md)
+- [Agreement publishing and acceptance controls](docs/legal/operations.md)
+- [Native build and TestFlight preparation](docs/sprint-08-native.md)
+
+Run `npm run commercial:check` for the mandatory acceptance gate. Development regression checks remain available through `npm run release:check`. Approved agreement versions are managed separately from source-controlled legal drafts.

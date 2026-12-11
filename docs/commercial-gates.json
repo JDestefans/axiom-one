@@ -1,0 +1,21 @@
+[
+  {"id":"interfaces","requirement":"Client and consultant workflows accepted","status":"In development"},
+  {"id":"native-builds","requirement":"Signed native builds verified on devices","status":"Blocked"},
+  {"id":"end-to-end","requirement":"Invitation through cancellation and data deletion tested","status":"In development"},
+  {"id":"source-sync","requirement":"Production release corresponds to verified GitHub source","status":"Tested","evidence":"Development baseline v0.8.1 has matching Vercel source. Reverify for commercial candidate."},
+  {"id":"environments","requirement":"Isolated development, staging and production environments","status":"Blocked"},
+  {"id":"authorization","requirement":"Authentication and authorization verified across release scope","status":"Tested","evidence":"Baseline browser and database authorization suites. Independent review pending."},
+  {"id":"private-storage","requirement":"Private storage, ownership and authorized download lifecycle verified","status":"Tested","evidence":"Baseline database and browser tests. New release lifecycle verification pending."},
+  {"id":"consent","requirement":"Consent, mandatory agreements and revocation verified","status":"In development"},
+  {"id":"legal","requirement":"Required agreements reviewed by qualified legal counsel and approved by owner","status":"Blocked"},
+  {"id":"privacy","requirement":"Privacy, retention and regulatory assessment reviewed","status":"Blocked"},
+  {"id":"ai","requirement":"Any commercial AI provider configuration and required agreements approved","status":"Blocked"},
+  {"id":"billing","requirement":"Live billing, refunds and cancellation verified","status":"Blocked"},
+  {"id":"email","requirement":"Transactional email domain and delivery verified","status":"Blocked"},
+  {"id":"operations","requirement":"Monitoring and incident response readiness verified","status":"Not started"},
+  {"id":"recovery","requirement":"Safe backup restoration exercise documented","status":"Not started"},
+  {"id":"security","requirement":"Independent security review with no open high or critical findings","status":"Blocked"},
+  {"id":"business","requirement":"Business, insurance and professional scope confirmed","status":"Blocked"},
+  {"id":"distribution","requirement":"Required mobile app distribution approvals available","status":"Blocked"},
+  {"id":"owner","requirement":"Product owner has accepted the commercial release","status":"Blocked"}
+]

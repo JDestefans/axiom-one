@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { chromium } from 'playwright-core';
 import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
@@ -73,6 +73,9 @@ let priorityAt = '2026-12-09T00:00:00.000001Z';
 
 async function session(staff) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const agreement = {id:'fixture-agreement',kind:'synthetic_consent',revision:1,title:'Synthetic coaching consent',
+    summary:'Fixture only.',content:'Synthetic agreement body.',mandatory:true,is_current:true,
+    effective_at:'2026-01-01T00:00:00Z',document_sha256:'a'.repeat(64),accepted_at:null};
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => consoleErrors.push(error.message));
@@ -133,6 +136,13 @@ async function session(staff) {
     if (path === '/rest/v1/profiles') {
       return reply(url.searchParams.has('role') ? [{ id: clientId, display_name: 'Synthetic Client' }] :
         [{ id, display_name: staff ? 'Synthetic Consultant' : 'Synthetic Client', active: true, role: staff ? 'consultant' : 'client' }]);
+    }
+    if (path === '/rest/v1/rpc/agreement_catalog') return reply(staff ? [] : [agreement]);
+    if (path === '/rest/v1/rpc/accept_client_agreement') {
+      assert(!staff);
+      assert.deepEqual(req.postDataJSON(),{agreement:agreement.id,expected_hash:agreement.document_sha256,affirmed:true});
+      agreement.accepted_at=priorityAt;
+      return reply(null);
     }
     if (path === '/rest/v1/rpc/client_review_priorities') {
       return reply(!rows.client_intelligence_consents?.[0]?.granted || !rows.weekly_checkins?.length || rows.consultant_reviews?.[0]?.reviewed_through >= priorityAt ? [] : [{
@@ -276,10 +286,26 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.8.1').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.8.2').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  if (!staff) {
+    const gate=page.getByRole('region',{name:'Required agreements'});
+    await gate.getByText('Synthetic coaching consent', {exact:false}).click();
+    assert.equal(await page.getByRole('heading',{name:'Welcome, Synthetic Client'}).count(),0);
+    assert.equal(await gate.getByRole('button',{name:'Accept this agreement'}).isDisabled(),true);
+    await gate.getByRole('checkbox').check();
+    await gate.getByRole('button',{name:'Accept this agreement'}).click();
+    const settings=page.getByRole('region',{name:'Profile settings'});
+    await settings.getByText('Synthetic coaching consent',{exact:false}).click();
+    const [receipt]=await Promise.all([
+      page.waitForEvent('download'),
+      settings.getByRole('button',{name:'Download accepted agreement'}).click(),
+    ]);
+    assert.equal(receipt.suggestedFilename(),'AXIOM-synthetic_consent-v1.txt');
+    assert.match(readFileSync(await receipt.path(),'utf8'),/Synthetic agreement body\./);
+  }
   await page.getByRole('heading', { name: staff ? 'Welcome, Synthetic Consultant' : 'Welcome, Synthetic Client' }).waitFor();
   return { page, context };
 }
@@ -301,6 +327,15 @@ try {
   await fill('Preferred name', 'Synthetic Name');
   await fill('Accessibility needs', 'Large text');
   await save();
+
+  const [recordExport]=await Promise.all([
+    page.waitForEvent('download'),
+    button('Download client records'),
+  ]);
+  assert.equal(recordExport.suggestedFilename(),'AXIOM-client-records.json');
+  const recordPayload=JSON.parse(readFileSync(await recordExport.path(),'utf8'));
+  assert.equal(recordPayload.records.client_details[0].preferred_name,'Synthetic Name');
+  assert(!Object.hasOwn(recordPayload.records,'core_case_items'));
 
   await open('Intake');
   for (const prompt of ['What would you like to work on first?', 'What does a typical day look like?',

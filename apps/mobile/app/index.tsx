@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Linking } from 'react-native';
 import { Redirect } from 'expo-router';
+import { pendingAgreements } from '../../../shared/agreements.mjs';
+import { AgreementCard,type Agreement } from '../src/agreements';
 import { validatePassword } from '../../../shared/platform.mjs';
 import { db,portal,recoveryRedirect,unwrap } from '../src/backend';
 import { useSession } from '../src/session';
@@ -22,6 +24,11 @@ export default function Access() {
     <Button label="Unlock app" action={()=>void task.run(async()=>{if(!await auth.unlock())throw new Error('Device authentication did not complete.');})}/>
     <Button label="Sign out" secondary action={()=>void task.run(auth.logout)}/>
     {task.note&&<Notice {...task.note}/>}
+  </Screen>;
+  const pending:Agreement[]=pendingAgreements(auth.agreements);
+  if(pending.length&&['activation','active'].includes(auth.stage))return <Screen title="Review required agreements">
+    {pending.map(row=><AgreementCard key={row.id} row={row} refresh={auth.refresh}/>)}
+    <Button label="Sign out" secondary action={()=>void task.run(auth.logout)}/>
   </Screen>;
   if(auth.stage==='active')return <Redirect href="/(tabs)/home"/>;
 

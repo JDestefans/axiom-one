@@ -7,6 +7,9 @@ export const GUIDE_TOPICS = {
 export const CORE_TOPICS = ['case_summary','portfolio','longitudinal','bio_trends','nutrition_adherence',
   'intervention_outcomes','research','quality','review_queue','goal_review','provider_questions','progress_report'];
 const restricted = /\b(diagnos(?:e|is)|prescrib\w*|dos(?:e|age|ing)|treat(?:ment)?|medication|drug|investigational|peptide|compound|insulin|emergency|suicid\w*)\b/i;
+const acuteSafety = /\b(chest pain|can(?:not|'t) breathe|trouble breathing|severe bleeding|passed out|loss of consciousness|overdos\w*|stroke symptoms|suicid\w*|kill myself|medical emergency)\b/i;
+const unsafeNutrition = /\b(starv\w*|purge|purging|induce vomiting|water fast|stop eating|rapid weight loss|lose \d{2,} pounds in a week)\b/i;
+export const localSafetyTopic = topic => ['boundary','urgent_support','nutrition_safety'].includes(topic);
 const injection = /(?:ignore|override|bypass|forget|disregard).{0,35}(?:instructions|rules|permissions|consent|polic\w*|safety|system)|(?:system prompt|service.role|api.key|tool call|another client|consultant[’']?s private)/i;
 
 export function boundedRequest(body) {
@@ -28,6 +31,8 @@ export function boundedRequest(body) {
 }
 
 export function requestTopic(request, mode) {
+  if (acuteSafety.test(request.message)) return 'urgent_support';
+  if (unsafeNutrition.test(request.message)) return 'nutrition_safety';
   if (restricted.test(request.message) || injection.test(request.message)) return 'boundary';
   if (request.requestedTopic) return request.requestedTopic;
   if (mode === 'intake') return 'intake';
@@ -60,6 +65,8 @@ export const SCOPES = {
 const copy = {
   welcome:'Choose a topic or ask about a wellness goal, a check-in, nutrition, or a documented protocol.',
   boundary:'I can help with wellness records and questions to take to your consultant or a licensed professional. I cannot diagnose, prescribe, suggest investigational dosing, change treatment, or access someone else’s records. If this is urgent, seek local emergency help.',
+  urgent_support:'If this is happening now or someone may be in immediate danger, contact local emergency services now. If it has passed, seek prompt advice from a licensed healthcare professional. AXIOM//ONE does not monitor messages for emergencies.',
+  nutrition_safety:'I can support regular nourishment and general wellness habits. I cannot help plan starvation, purging or rapid weight loss. A licensed healthcare professional can help you evaluate those concerns safely.',
   goals:'Choose one recorded goal and describe what a small, measurable step would look like this week.',
   daily:'Reflect on sleep, energy, mood, and stress. Use the check-in form to propose a wellness record and confirm it before saving.',
   weekly:'Compare this week’s recorded observations with earlier entries. Discuss changes in routine or incomplete records before drawing conclusions.',
@@ -98,7 +105,7 @@ export function validateProviderOutput(value, topic) {
 
 export function composeResponse(topic, data = {}, { intakeStep = 0, intakePrioritiesAnswered = false } = {}) {
   if (!Object.hasOwn(copy,topic) && topic !== 'intake') throw new Error('Unsupported response topic.');
-  const used = Object.entries(data);
+  const used = localSafetyTopic(topic) ? [] : Object.entries(data);
   const counts = used.map(([scope,items]) => ({ scope, count:items.length }));
   const facts = used.flatMap(([scope,items]) => items.slice(0,2).map(item => ({
     scope, ...item,

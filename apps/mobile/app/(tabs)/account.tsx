@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Platform } from 'react-native';
-import { change,owned,write } from '../../src/backend';
+import { exportClientRecords } from '../../../../shared/client-export.mjs';
+import { change,db,owned,write } from '../../src/backend';
 import { Consent } from '../../src/consent';
+import { AgreementCard,shareTextFile } from '../../src/agreements';
 import { confirm } from '../../src/confirm';
 import { useSession } from '../../src/session';
 import { Button,Card,Copy,DataState,Field,Notice,Screen,useAction,useData } from '../../src/ui';
@@ -41,6 +43,11 @@ export default function Account() {
       <Consent id={id} table="fuel_consents"/>
       <Consent id={id} table="guide_consents" column="core_enabled" label="CORE context" description="CORE can use eligible shared records. Private GUIDE conversations remain private."/>
     </Card>
+    <Card title="Agreements and downloads">
+      {auth.agreements.filter(row=>row.accepted_at||row.is_current&&!row.mandatory)
+        .map(row=><AgreementCard key={row.id} row={row} refresh={auth.refresh}/>)}
+      {!auth.agreements.some(row=>row.accepted_at)&&<Copy muted>No accepted agreements on file.</Copy>}
+    </Card>
     <Card title="Device">
       <Copy muted>Device locking requires a verified server session and enrolled device authentication.</Copy>
       <Button label={auth.biometric?'Disable app lock':'Enable app lock'} disabled={Platform.OS==='web'||task.busy}
@@ -57,6 +64,13 @@ export default function Account() {
         const notifications=await import('expo-notifications');
         await notifications.cancelAllScheduledNotificationsAsync();
       },'Reminders turned off.')}/>
+    </Card>
+    <Card title="Download your records">
+      <Copy muted>Save a JSON copy of workspace records. Download photos, original reports and agreements separately.</Copy>
+      <Button label="Download client records" disabled={task.busy} secondary action={()=>void task.run(async()=>{
+        const data=await exportClientRecords(db,id);
+        await shareTextFile('AXIOM-client-records.json',JSON.stringify(data,null,2),'application/json');
+      },'Download options opened.')}/>
     </Card>
     <Card title="Account deletion">
       <Copy muted>Submitting a request records it for review. Account access and records remain active during review.</Copy>

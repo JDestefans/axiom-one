@@ -1,6 +1,6 @@
 {
   "name": "axiom-one",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,7 +9,9 @@
     "test": "node --test",
     "test:browser": "node scripts/sprint03-browser.mjs",
     "release:check": "node scripts/release-check.mjs",
-    "test:integration": "node scripts/guide-integration.mjs"
+    "test:integration": "node scripts/guide-integration.mjs",
+    "commercial:check": "node scripts/check-commercial-readiness.mjs",
+    "test:agreements:db": "node scripts/test-agreement-db.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",
@@ -19,6 +21,7 @@
     "react-dom": "19.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "playwright-core": "1.58.2"
   },
   "overrides": {

@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { boundedRequest, composeResponse, requestTopic } from '../../guide/model.mjs';
+import { boundedRequest, composeResponse, localSafetyTopic, requestTopic } from '../../guide/model.mjs';
 import { guideAuthorization, loadGuideContext } from '../../guide/context.mjs';
 import { chooseTemplate, providerConfig } from '../../guide/provider.mjs';
 import { PROMPT_VERSION } from '../../guide/prompts.mjs';
@@ -47,7 +47,7 @@ async function portfolioReply(db,input) {
   if (recent.error) return reply({error:'Portfolio context unavailable.'},403);
   const topic=requestTopic(input);
   const today=new Date().toISOString().slice(0,10);
-  const items=topic==='boundary'?[]:portfolioOrder(recent.data??[],{today}).map(row=>({
+  const items=localSafetyTopic(topic)?[]:portfolioOrder(recent.data??[],{today}).map(row=>({
     clientId:row.client_id,name:row.display_name,reasons:priorityReasons(row,today),
   })).filter(item=>item.reasons.length>0);
   return reply({response:{...composeResponse(topic),items},provenance:{
@@ -90,7 +90,7 @@ export async function POST(request) {
       mode=conversation.data.mode;
     }
     const topic=requestTopic(input,mode);
-    let provider=topic==='boundary' ? {kind:'synthetic',model:'rules-v1'} : providerConfig(process.env);
+    let provider=localSafetyTopic(topic) ? {kind:'synthetic',model:'rules-v1'} : providerConfig(process.env);
     let reservation=await db.rpc('guide_reserve',{target:clientId,service_name:service,provider_name:provider.kind});
     if (reservation.error?.code==='P0003' && provider.kind!=='synthetic') {
       provider={kind:'synthetic',model:'rules-v1'};

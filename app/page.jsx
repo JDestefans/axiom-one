@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
+import AgreementGate from './agreements';
+import ClientExport from './client-export';
 import { BioReviewQueue } from './bio/workspace';
 import { FuelReviewQueue } from './fuel/workspace';
 import { CommandCenter } from './core/workspace';
@@ -338,7 +340,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.1</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.2</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (
@@ -358,11 +360,13 @@ export default function Home() {
               <PasswordForm key="mandatory" mandatory busy={busy} save={savePassword} />
             </section>
           ) : !profile ? (
-            <Activation {...{ busy, run, reload }} />
+            <AgreementGate activation {...{busy,run}}>
+              <Activation {...{ busy, run, reload }} />
+            </AgreementGate>
           ) : !profile.active ? (
             <p>Account inactive.</p>
           ) : profile.role === 'client' ? (
-            <section>
+            <AgreementGate {...{busy,run}}><section>
               <h1>Welcome, {profile.display_name}</h1>
               <h2>Sharing consent</h2>
               <p>Development only. Use test data. Sharing lets your assigned consultant view your profile and shared goals.</p>
@@ -375,7 +379,7 @@ export default function Home() {
               <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
               <h2>My goals</h2>
               {goals.map(goal => <article key={goal.id}>{goal.title} · {goal.status}</article>)}
-            </section>
+            </section><ClientExport clientId={user.id} {...{busy,run}}/></AgreementGate>
           ) : (
             <section>
               <h1>Welcome, {profile.display_name}</h1>
