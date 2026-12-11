@@ -1,6 +1,6 @@
 {
   "name": "axiom-one",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,7 +11,9 @@
     "release:check": "node scripts/release-check.mjs",
     "test:integration": "node scripts/guide-integration.mjs",
     "commercial:check": "node scripts/check-commercial-readiness.mjs",
-    "test:candidate:db": "node scripts/supabase-candidate-check.mjs"
+    "test:candidate:db": "node scripts/supabase-candidate-check.mjs",
+    "sandbox:check": "node scripts/check-beta-readiness.mjs sandbox",
+    "private-beta:check": "node scripts/check-beta-readiness.mjs private-beta"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.89.0",

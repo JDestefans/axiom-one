@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
 import AgreementGate from './agreements';
+import BetaFeedback from './beta-feedback';
+import BetaAdmin from './beta-admin';
 import ClientExport from './client-export';
 import SandboxMembership from './sandbox-membership';
 import { BioReviewQueue } from './bio/workspace';
@@ -246,6 +248,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
       </div>
       {process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX==='true'&&profile.role==='admin'&&<SandboxMembership admin/>}
       <CommandCenter staffId={profile.id} openClient={openClient} requests={requests} />
+      <BetaAdmin admin={profile.role==='admin'} {...{busy,run}}/>
       <ReviewQueue staffId={profile.id} openClient={openClient} />
       <BioReviewQueue staffId={profile.id} openClient={openClient} />
       <FuelReviewQueue staffId={profile.id} openClient={openClient} />
@@ -342,7 +345,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.2</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.3</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (
@@ -368,7 +371,7 @@ export default function Home() {
           ) : !profile.active ? (
             <p>Account inactive.</p>
           ) : profile.role === 'client' ? (
-            <AgreementGate {...{busy,run}}><section>
+            <AgreementGate {...{busy,run}} profileTools={<BetaFeedback {...{busy,run}}/>}><section>
               <h1>Welcome, {profile.display_name}</h1>
               <h2>Sharing consent</h2>
               <p>Development only. Use test data. Sharing lets your assigned consultant view your profile and shared goals.</p>

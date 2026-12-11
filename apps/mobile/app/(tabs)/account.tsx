@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Platform } from 'react-native';
+import { accountClasses } from '../../../../shared/beta.mjs';
+import { NativeBetaFeedback } from '../../src/beta';
 import { exportClientRecords } from '../../../../shared/client-export.mjs';
 import { change,db,owned,write } from '../../src/backend';
 import { Consent } from '../../src/consent';
@@ -19,6 +21,7 @@ export default function Account() {
   const requests=useData(async()=>(await owned('client_account_deletion_requests',id,'requested_at'))[0]??null,`deletion:${id}`);
   return <Screen title="Account and privacy">
     <Card title="Profile">
+      {auth.beta&&<Copy>Account classification · {accountClasses[auth.beta.classification]}</Copy>}
       <DataState {...details}/>
       <Copy>{details.data?.preferred_name??'No preferred name set.'}</Copy>
       <Copy muted>{details.data?.time_zone??''}</Copy>
@@ -48,6 +51,7 @@ export default function Account() {
         .map(row=><AgreementCard key={row.id} row={row} refresh={auth.refresh}/>)}
       {!auth.agreements.some(row=>row.accepted_at)&&<Copy muted>No accepted agreements on file.</Copy>}
     </Card>
+    <NativeBetaFeedback id={id}/>
     <Card title="Device">
       <Copy muted>Device locking requires a verified server session and enrolled device authentication.</Copy>
       <Button label={auth.biometric?'Disable app lock':'Enable app lock'} disabled={Platform.OS==='web'||task.busy}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { acceptanceRequest, agreementDownload, pendingAgreements } from '../shared/agreements.mjs';
 import { db, unwrap } from './supabase';
 import { downloadText } from './download';
+import { accountClasses,betaAdmissionRequired } from '../shared/beta.mjs';
 
 function download(row) {
   const {filename, text} = agreementDownload(row);
@@ -33,18 +34,20 @@ function Agreement({row, save, busy}) {
   </details>;
 }
 
-export default function AgreementGate({children, activation=false, run, busy}) {
+export default function AgreementGate({children, profileTools, activation=false, run, busy}) {
   const [rows,setRows] = useState(null);
+  const [entry,setEntry] = useState(null);
+  const [adultAffirmed,setAdultAffirmed] = useState(false);
   const [error,setError] = useState(false);
   const [attempt,retry] = useState(0);
   useEffect(() => {
     let live=true;
     setError(false);
-    db.rpc('agreement_catalog').then(result => {
-      if (!live) return;
-      if (result.error) setError(true);
-      else setRows(result.data ?? []);
-    }, () => { if (live) setError(true); });
+    Promise.all([db.rpc('agreement_catalog'),db.rpc('beta_entry_status')]).then(([catalog,status])=>{
+      if(!live)return;
+      if(catalog.error||status.error||!status.data)setError(true);
+      else {setRows(catalog.data??[]);setEntry(status.data);}
+    },()=>{if(live)setError(true);});
     return () => { live=false; };
   }, [attempt]);
   if (error) return <section><p role="alert">Unable to verify your agreements.</p><button onClick={()=>retry(attempt+1)}>Retry agreement check</button></section>;
@@ -54,19 +57,37 @@ export default function AgreementGate({children, activation=false, run, busy}) {
     run(async () => {
       unwrap(await db.rpc('accept_client_agreement',acceptanceRequest(row,affirmed)));
       setRows(unwrap(await db.rpc('agreement_catalog')) ?? []);
+      setEntry(unwrap(await db.rpc('beta_entry_status')));
     });
   }
+  const betaBlocked=betaAdmissionRequired(entry);
   return <>
+    {entry?.classification==='private_beta'&&betaBlocked&&<section aria-label="Private beta eligibility">
+      <h2>Private beta enrollment</h2>
+      <p>Participation is voluntary and complimentary.</p>
+      {!entry.release_enabled&&<p>Private beta access is pending release approval.</p>}
+      {!entry.adult_confirmed&&<>
+        <label className="check"><input type="checkbox" checked={adultAffirmed}
+          onChange={event=>setAdultAffirmed(event.target.checked)}/> I confirm that I am at least 18 years old and legally an adult where I live.</label>
+        <button disabled={!adultAffirmed||busy} onClick={()=>run(async()=>{
+          unwrap(await db.rpc('beta_confirm_adult',{affirmed:true}));
+          setEntry(unwrap(await db.rpc('beta_entry_status')));
+        })}>Confirm adult eligibility</button>
+      </>}
+      {entry.release_enabled&&entry.adult_confirmed&&!pending.length&&<p>Required beta documents are awaiting verification.</p>}
+    </section>}
     {!!pending.length && <section aria-label="Required agreements">
       <h2>Review required agreements</h2>
       {pending.map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
     </section>}
-    {!pending.length && children}
+    {!pending.length && !betaBlocked && children}
     {!activation && <section aria-label="Profile settings">
       <h2>Profile settings</h2>
+      {entry&&<p>Account classification · {accountClasses[entry.classification]}</p>}
       <h3>Agreements and downloads</h3>
       {rows.filter(row => row.accepted_at || (!row.mandatory && row.is_current)).map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
       {!rows.some(row=>row.accepted_at) && <p>No accepted agreements on file.</p>}
     </section>}
+    {!activation&&profileTools}
   </>;
 }

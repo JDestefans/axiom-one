@@ -1,0 +1,22 @@
+{
+  "sandbox": [
+    {"gate":"Synthetic identities and synthetic data", "status":"Tested", "evidence":"Isolated PostgreSQL fixtures and Chromium mock sessions"},
+    {"gate":"Versioned migrations and role tests", "status":"Tested", "evidence":"Candidate DB test gate"},
+    {"gate":"Web and mobile regression", "status":"Tested", "evidence":"Web release gate and mobile Chromium bundle tests"},
+    {"gate":"Synthetic restore rehearsal", "status":"Tested", "evidence":"Candidate DB snapshot and restore checks"}
+  ],
+  "private-beta": [
+    {"gate":"Separate beta hosting and database", "status":"Blocked"},
+    {"gate":"Invitation-only auth and verified consultant MFA", "status":"Tested", "evidence":"Fixture activation, role and MFA tests"},
+    {"gate":"Client isolation and database authorization", "status":"Tested", "evidence":"Isolated PostgreSQL authorization checks"},
+    {"gate":"Private storage and signed-link lifecycle in beta", "status":"Blocked"},
+    {"gate":"Consent withdrawal and access revalidation", "status":"Tested", "evidence":"Fixture consent and screenshot withdrawal tests"},
+    {"gate":"Counsel-approved agreements and privacy review", "status":"Blocked"},
+    {"gate":"Verified beta AI configuration and authorized data handling", "status":"Blocked"},
+    {"gate":"Data export and deletion fulfillment", "status":"In development"},
+    {"gate":"Recovery drill in the actual beta environment", "status":"Blocked"},
+    {"gate":"Incident response rehearsal and assigned owners", "status":"Blocked"},
+    {"gate":"Critical and high findings resolved", "status":"Blocked"},
+    {"gate":"Owner sign-off to admit real participants", "status":"Blocked"}
+  ]
+}

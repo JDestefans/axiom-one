@@ -78,6 +78,8 @@ async function session(staff) {
     summary:'Fixture only.',content:'Synthetic agreement body.',mandatory:true,is_current:true,
     effective_at:'2026-01-01T00:00:00Z',document_sha256:'a'.repeat(64),accepted_at:null};
   const page = await context.newPage();
+  let adultConfirmed=false;
+  let feedbackReport=null;
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => consoleErrors.push(error.message));
   if (local) await context.route(origin + '/**', async route => {
@@ -146,6 +148,33 @@ async function session(staff) {
       assert(staff);
       return reply({mode:'synthetic',plan:{currency:'USD',amount_minor:1234},active_memberships:1,past_due:0,
         pending_invitations:0,paid_events:1,refund_events:0});
+    }
+    if (path === '/rest/v1/rpc/beta_entry_status') return reply({
+      classification:'private_beta',adult_confirmed:adultConfirmed,release_enabled:true,
+      eligible:adultConfirmed&&Boolean(agreement.accepted_at),
+    });
+    if (path === '/rest/v1/rpc/beta_confirm_adult') {
+      assert.deepEqual(req.postDataJSON(),{affirmed:true});adultConfirmed=true;return reply(null);
+    }
+    if (path === '/rest/v1/rpc/beta_feature_access') return reply(!staff);
+    if (path === '/rest/v1/rpc/beta_my_feedback') return reply(feedbackReport?[feedbackReport]:[]);
+    if (path === '/rest/v1/rpc/beta_feedback_inbox') return reply([]);
+    if (path === '/rest/v1/rpc/beta_admin_workspace') {
+      assert(staff);
+      return reply({release_enabled:false,invites:[],clients:[],flags:[],selected:[],usage:{},audit:[]});
+    }
+    if (path === '/rest/v1/rpc/beta_submit_feedback') {
+      const body=req.postDataJSON();
+      assert.equal(body.detail_value,'Synthetic feedback only.');
+      assert.equal(body.screenshot_permission,true);
+      assert.equal(Buffer.from(body.screenshot_value,'base64').subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+      feedbackReport={id:'synthetic-report',category:body.category_value,status:'new',submitted_at:priorityAt,has_screenshot:true};
+      return reply(feedbackReport.id);
+    }
+    if (path === '/rest/v1/rpc/beta_withdraw_screenshot') {
+      assert.equal(req.postDataJSON().report,feedbackReport.id);
+      feedbackReport.has_screenshot=false;
+      return reply(null);
     }
     if (path === '/rest/v1/rpc/agreement_catalog') return reply(staff ? [] : [agreement]);
     if (path === '/rest/v1/rpc/accept_client_agreement') {
@@ -296,11 +325,14 @@ async function session(staff) {
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.8.2').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.8.3').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   if (!staff) {
+    const enrollment=page.getByRole('region',{name:'Private beta eligibility'});
+    await enrollment.getByRole('checkbox').check();
+    await enrollment.getByRole('button',{name:'Confirm adult eligibility'}).click();
     const gate=page.getByRole('region',{name:'Required agreements'});
     await gate.getByText('Synthetic coaching consent', {exact:false}).click();
     assert.equal(await page.getByRole('heading',{name:'Welcome, Synthetic Client'}).count(),0);
@@ -317,6 +349,21 @@ async function session(staff) {
     assert.match(readFileSync(await receipt.path(),'utf8'),/Synthetic agreement body\./);
   }
   await page.getByRole('heading', { name: staff ? 'Welcome, Synthetic Consultant' : 'Welcome, Synthetic Client' }).waitFor();
+  if(!staff){
+    const feedback=page.getByRole('region',{name:'Beta feedback'});
+    await feedback.getByLabel('Feedback text').fill('Synthetic feedback only.');
+    assert.equal(await feedback.getByLabel('Optional screenshot',{exact:true}).count(),0);
+    await feedback.getByRole('checkbox').check();
+    await feedback.getByLabel('Optional screenshot',{exact:true}).setInputFiles({
+      name:'synthetic.png',mimeType:'image/png',
+      buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwWz4DAAKMAXY7yYEhAAAAAElFTkSuQmCC','base64'),
+    });
+    await feedback.getByRole('button',{name:'Send feedback'}).click();
+    await feedback.getByText('Feedback received.').waitFor();
+    await feedback.getByText('My feedback history').click();
+    await feedback.getByRole('button',{name:'Withdraw screenshot access'}).click();
+    await feedback.getByRole('button',{name:'Withdraw screenshot access'}).waitFor({state:'detached'});
+  }
   if (billingSandbox) {
     await page.getByRole('heading',{name:staff?'Business operations sandbox':'Membership sandbox'}).waitFor();
     await page.getByText(staff?'Active memberships · 1':'Membership state · cancel scheduled').waitFor();

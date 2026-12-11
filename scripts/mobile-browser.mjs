@@ -28,6 +28,7 @@ try {
   const agreement={id:'mobile-agreement',kind:'mobile_consent',revision:1,title:'Synthetic mobile consent',
     summary:'Synthetic agreement for this test.',content:'Synthetic mobile agreement body.',mandatory:true,is_current:true,
     document_sha256:'b'.repeat(64),effective_at:'2026-01-01T00:00:00Z',accepted_at:null};
+  let adultConfirmed=false;
   const tables={
     guide_consents:[{client_id:id,guide_enabled:true,core_enabled:true}],
     bio_registry:[{code:'glucose',name:'Glucose',aliases:[],canonical_unit:'mg/dL'}],
@@ -45,6 +46,17 @@ try {
     if(path==='/auth/v1/user')return reply(user);
     if(path==='/auth/v1/logout')return route.fulfill({status:204,headers});
     if(path==='/rest/v1/profiles')return reply({id,display_name:'Synthetic Tester',active:true,role:'client'});
+    if(path==='/rest/v1/rpc/beta_entry_status')return reply({classification:'private_beta',adult_confirmed:adultConfirmed,
+      release_enabled:true,eligible:adultConfirmed&&Boolean(agreement.accepted_at)});
+    if(path==='/rest/v1/rpc/beta_confirm_adult'){
+      assert.deepEqual(request.postDataJSON(),{affirmed:true});adultConfirmed=true;return reply(null);
+    }
+    if(path==='/rest/v1/rpc/beta_feature_access')return reply(true);
+    if(path==='/rest/v1/rpc/beta_submit_feedback'){
+      assert.equal(request.postDataJSON().detail_value,'Synthetic mobile feedback.');
+      assert.equal(request.postDataJSON().platform_value,'web');
+      return reply('mobile-feedback');
+    }
     if(path==='/rest/v1/rpc/agreement_catalog')return reply([agreement]);
     if(path==='/rest/v1/rpc/accept_client_agreement'){
       assert.deepEqual(request.postDataJSON(),{agreement:agreement.id,expected_hash:agreement.document_sha256,affirmed:true});
@@ -89,10 +101,13 @@ try {
   await page.getByLabel('Password',{exact:true}).fill('synthetic-password');
   await button('Sign in').click();
   await title('Review required agreements').waitFor();
+  await page.getByRole('checkbox',{name:/at least 18/}).click();
+  await button('Confirm adult eligibility').click();
+  await button('Confirm adult eligibility').waitFor({state:'detached'});
   await button('Read full agreement').click();
   await page.getByText('Synthetic mobile agreement body.').waitFor();
   assert.equal(await button('Accept this agreement').getAttribute('aria-disabled'),'true');
-  await page.getByRole('checkbox').click();
+  await page.getByRole('checkbox',{name:/voluntarily accept/}).click();
   await button('Accept this agreement').click();
   await page.getByText('Synthetic Tester',{exact:false}).first().waitFor();
   await tab('GUIDE','guide');
@@ -115,6 +130,9 @@ try {
   await page.getByText('Synthetic meal · breakfast · 0 kcal').waitFor();
   assert.equal(writes.find(write=>write.table==='fuel_entries').body.protein_g,20);
   await tab('Profile','account');
+  await page.getByLabel('Feedback text').fill('Synthetic mobile feedback.');
+  await button('Send feedback').click();
+  await page.getByText('Feedback received.').waitFor();
   const [receipt]=await Promise.all([
     page.waitForEvent('download'),
     button('Download accepted agreement').click(),

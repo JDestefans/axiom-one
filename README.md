@@ -31,6 +31,7 @@ See [Sprint 06 closeout](docs/sprint-06-closeout.md), [CORE architecture and acc
 
 ## Commercial readiness
 
+- [Private beta operations and separate readiness gates](docs/private-beta.md)
 - [Production readiness register](docs/production-readiness.md)
 - [Release, incident response and recovery](docs/production-operations.md)
 - [Agreement publishing and acceptance controls](docs/legal/operations.md)

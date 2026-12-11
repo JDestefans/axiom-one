@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Linking } from 'react-native';
 import { Redirect } from 'expo-router';
 import { pendingAgreements } from '../../../shared/agreements.mjs';
+import { betaAdmissionRequired } from '../../../shared/beta.mjs';
+import { BetaAdmission,NativeBetaFeedback } from '../src/beta';
 import { AgreementCard,type Agreement } from '../src/agreements';
 import { validatePassword } from '../../../shared/platform.mjs';
 import { db,portal,recoveryRedirect,unwrap } from '../src/backend';
@@ -26,8 +28,11 @@ export default function Access() {
     {task.note&&<Notice {...task.note}/>}
   </Screen>;
   const pending:Agreement[]=pendingAgreements(auth.agreements);
-  if(pending.length&&['activation','active'].includes(auth.stage))return <Screen title="Review required agreements">
+  const betaBlocked=betaAdmissionRequired(auth.beta);
+  if((pending.length||betaBlocked)&&['activation','active'].includes(auth.stage))return <Screen title="Review required agreements">
+    {betaBlocked&&auth.beta&&<BetaAdmission entry={auth.beta} refresh={auth.refresh}/>}
     {pending.map(row=><AgreementCard key={row.id} row={row} refresh={auth.refresh}/>)}
+    {auth.stage==='active'&&auth.user&&<NativeBetaFeedback id={auth.user.id}/>}
     <Button label="Sign out" secondary action={()=>void task.run(auth.logout)}/>
   </Screen>;
   if(auth.stage==='active')return <Redirect href="/(tabs)/home"/>;

@@ -16,11 +16,23 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 try {
   const dir='supabase/migrations';
   const setupMigrations = readdirSync(dir).filter(name =>
-    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql')));
-  assert.equal(setupMigrations.length,8);
+    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql') || name.endsWith('_private_beta_controls.sql')));
+  assert.equal(setupMigrations.length,9);
   for(const file of setupMigrations) {
     await db.exec(readFileSync(dir+'/'+file,'utf8'));
   }
+  // The candidate harness uses the actual identity migrations and projections of module tables.
+  await db.exec(`
+    create table public.core_case_items(client_id uuid,kind text,state text);
+    create table public.client_intelligence_consents(client_id uuid,granted boolean);
+    create table public.bio_consents(client_id uuid,granted boolean);
+    create table public.fuel_consents(client_id uuid,granted boolean);
+    create table public.guide_consents(client_id uuid,guide_enabled boolean,core_enabled boolean);
+  `);
+  const beta=await db.exec('begin;'+readFileSync('supabase/tests/private_beta.sql','utf8')+'rollback;');
+  const betaEvidence=beta.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
+  assert.ok(betaEvidence);
+  console.log(betaEvidence.result);
   const sandbox=await db.exec('begin;'+readFileSync('supabase/tests/sandbox_membership.sql','utf8')+'rollback;');
   const membershipEvidence=sandbox.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
   assert.ok(membershipEvidence);

@@ -4,12 +4,13 @@ import NetInfo from '@react-native-community/netinfo';
 import * as LocalAuthentication from 'expo-local-authentication';
 import type { User } from '@supabase/supabase-js';
 import { db,deviceStore,unwrap } from './backend';
+import type { BetaEntry } from './beta';
 import type { Agreement } from './agreements';
 import { sessionStage,secureIssue } from './auth-contract.mjs';
 
 type Profile = { id:string; display_name:string; role:string; active:boolean };
 type Auth = {
-  user:User|null; profile:Profile|null; agreements:Agreement[]; ready:boolean; online:boolean; error:string;
+  user:User|null; profile:Profile|null; agreements:Agreement[]; beta:BetaEntry|null; ready:boolean; online:boolean; error:string;
   locked:boolean; biometric:boolean; stage:string;
   refresh:()=>Promise<void>; setRecovery:(value:boolean)=>void; logout:()=>Promise<void>;
   unlock:()=>Promise<boolean>; enableBiometric:(value:boolean)=>Promise<void>;
@@ -21,6 +22,7 @@ export function SessionProvider({children}:{children:ReactNode}) {
   const [user,setUser]=useState<User|null>(null);
   const [profile,setProfile]=useState<Profile|null>(null);
   const [agreements,setAgreements]=useState<Agreement[]>([]);
+  const [beta,setBeta]=useState<BetaEntry|null>(null);
   const [ready,setReady]=useState(false);
   const [error,setError]=useState('');
   const [online,setOnline]=useState(true);
@@ -38,14 +40,20 @@ export function SessionProvider({children}:{children:ReactNode}) {
     try {
       const session=unwrap(await db.auth.getSession()).session;
       if(!session) {
-        if(attempt===generation.current){owner.current=null;setUser(null);setProfile(null);setAgreements([]);}
+        if(attempt===generation.current){owner.current=null;setUser(null);setProfile(null);setAgreements([]);setBeta(null);}
         return;
       }
       const verified=unwrap(await db.auth.getUser()).user;
       if(!verified?.email_confirmed_at) throw new Error('Verify your account before continuing.');
       const record=unwrap(await db.from('profiles').select('id,display_name,role,active').eq('id',verified.id).maybeSingle());
-      const catalog=verified.app_metadata?.axiom_temporary_password!==true && (!record||record.role==='client'&&record.active)
-        ? unwrap(await db.rpc('agreement_catalog')) ?? [] : [];
+      let catalog:Agreement[]=[];
+      let entry:BetaEntry|null=null;
+      if(verified.app_metadata?.axiom_temporary_password!==true && (!record||record.role==='client'&&record.active)){
+        const [documents,admission]=await Promise.all([db.rpc('agreement_catalog'),db.rpc('beta_entry_status')]);
+        catalog=unwrap(documents)??[];
+        entry=unwrap(admission);
+        if(!entry)throw new Error('Enrollment status is unavailable.');
+      }
       const useBiometric=Platform.OS!=='web' && await deviceStore.getItem(authKey+'.'+verified.id)==='true';
       if(attempt===generation.current){
         if((!known.current||owner.current!==verified.id)&&useBiometric)setLocked(true);
@@ -55,12 +63,12 @@ export function SessionProvider({children}:{children:ReactNode}) {
         setBiometric(useBiometric);
         setUser(verified);
         setProfile(record);
-        setAgreements(catalog);
+        setAgreements(catalog);setBeta(entry);
       }
     } catch(failure) {
       if(attempt===generation.current){
         setProfile(null);
-        setAgreements([]);
+        setAgreements([]);setBeta(null);
         setUser(null);
         setError(secureIssue(failure));
       }
@@ -76,7 +84,7 @@ export function SessionProvider({children}:{children:ReactNode}) {
       if(event==='SIGNED_OUT'){
         generation.current++;
         owner.current=null;
-        setUser(null);setProfile(null);setAgreements([]);setRecovery(false);setLocked(false);setBiometric(false);setError('');setReady(true);
+        setUser(null);setProfile(null);setAgreements([]);setBeta(null);setRecovery(false);setLocked(false);setBiometric(false);setError('');setReady(true);
         biometricRef.current=false;
       } else {
         if(event==='PASSWORD_RECOVERY')setRecovery(true);
@@ -118,7 +126,7 @@ export function SessionProvider({children}:{children:ReactNode}) {
     if(result.error) throw result.error;
     if(prior) await deviceStore.removeItem(authKey+'.'+prior);
   }
-  return <Context.Provider value={{user,profile,agreements,ready,online,error,locked,biometric,
+  return <Context.Provider value={{user,profile,agreements,beta,ready,online,error,locked,biometric,
     stage:sessionStage({user,profile,recovery}),refresh,setRecovery,logout,unlock,enableBiometric}}>{children}</Context.Provider>;
 }
 export function useSession() {

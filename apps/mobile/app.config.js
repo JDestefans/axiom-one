@@ -8,7 +8,7 @@ const associatedDomain = process.env.AXIOM_ASSOCIATED_DOMAIN;
 module.exports = {
   name: labels[target],
   slug: 'axiom-one-client',
-  version: '0.1.1',
+  version: '0.1.2',
   scheme: 'axiomone' + (target === 'production' ? '' : '-' + target),
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
@@ -17,7 +17,7 @@ module.exports = {
   web: { bundler: 'metro' },
   ios: {
     bundleIdentifier,
-    buildNumber: '2',
+    buildNumber: '3',
     supportsTablet: true,
     ...(associatedDomain ? { associatedDomains: ['applinks:' + associatedDomain] } : {}),
     infoPlist: {
@@ -35,7 +35,7 @@ module.exports = {
       ],
     },
   },
-  android: { package: bundleIdentifier, versionCode: 2, adaptiveIcon: {
+  android: { package: bundleIdentifier, versionCode: 3, adaptiveIcon: {
     foregroundImage: './assets/mark.png', backgroundColor: '#07131a',
   }, blockedPermissions: ['android.permission.RECORD_AUDIO'] },
   plugins: ['expo-router','expo-secure-store','expo-local-authentication','expo-notifications',

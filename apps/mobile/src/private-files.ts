@@ -34,8 +34,24 @@ export async function pickPhoto(camera:boolean,progress=false):Promise<PickedFil
 }
 
 export function clearTemporary(uri:string) {
-  if(Platform.OS==='web'||!uri.startsWith(Paths.cache.uri+'/'))return;
+  if(Platform.OS==='web'||!uri.startsWith(Paths.cache.uri.replace(/\/+$/,'')+'/'))return;
   try { const file=new File(uri);if(file.exists)file.delete(); } catch {}
+}
+
+export async function pickFeedbackScreenshot() {
+  const result=await Images.launchImageLibraryAsync({mediaTypes:['images'],exif:false,quality:1});
+  if(result.canceled)return null;
+  const image=result.assets[0];
+  try {
+    if(image.fileSize&&image.fileSize>5_000_000)throw new Error('Choose an image of up to 5 MB.');
+    const maxSide=Math.max(image.width,image.height);
+    const resize=maxSide<=1280?[]:[{resize:image.width>=image.height?{width:1280}:{height:1280}}];
+    const png=await manipulateAsync(image.uri,resize,{base64:true,format:SaveFormat.PNG});
+    try {
+      if(!png.base64||png.base64.length>682668)throw new Error('Choose a cropped screenshot.');
+      return png.base64;
+    } finally {clearTemporary(png.uri);}
+  } finally {clearTemporary(image.uri);}
 }
 
 export async function readBytes(item:PickedFile,max:number) {
