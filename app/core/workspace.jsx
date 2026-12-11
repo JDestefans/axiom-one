@@ -314,7 +314,7 @@ function AssistantTimeline({result,clientId,openClient}) {
   </section>;
 }
 
-function Evidence() {
+export function Evidence() {
   const [catalog,setCatalog]=useState('pubmed');
   const [topic,setTopic]=useState('sleep');
   const [result,setResult]=useState(null);

@@ -323,9 +323,9 @@ async function session(staff) {
     return reply(found);
   });
 
-  const response = await page.goto(origin);
+  const response = await page.goto(origin+(staff?'/coach':'/client'));
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.8.3').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.8.4').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -365,6 +365,7 @@ async function session(staff) {
     await feedback.getByRole('button',{name:'Withdraw screenshot access'}).waitFor({state:'detached'});
   }
   if (billingSandbox) {
+    if(staff)await page.getByRole('navigation',{name:'Coach navigation'}).getByRole('link',{name:'Beta operations'}).click();
     await page.getByRole('heading',{name:staff?'Business operations sandbox':'Membership sandbox'}).waitFor();
     await page.getByText(staff?'Active memberships · 1':'Membership state · cancel scheduled').waitFor();
   }
@@ -464,7 +465,11 @@ try {
 
   const consultant = await session(true);
   const staff = consultant.page;
+  const coach = staff.getByRole('navigation',{name:'Coach navigation'});
+  assert.equal(await staff.getByRole('heading',{name:'AXIOM//CORE command center'}).count(),0);
+  await coach.getByRole('link',{name:'Review queues'}).click();
   await staff.getByText('No new activity to review.').waitFor();
+  await coach.getByRole('link',{name:'Clients',exact:true}).click();
   await staff.getByRole('button', { name: 'Open client dashboard' }).click();
   await staff.getByText('This client has not shared their client intelligence records.').waitFor();
   assert.equal(await staff.getByText('Synthetic next step').count(), 0);
@@ -483,6 +488,7 @@ try {
   await page.getByText('Synthetic next step').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
+  await coach.getByRole('link',{name:'Review queues'}).click();
   await staff.getByRole('button', { name: 'View check-ins (1)' }).click();
   await staff.getByRole('heading', { name: 'Weekly check-ins' }).waitFor();
   await staff.getByText('Synthetic next step').waitFor();
@@ -713,6 +719,7 @@ try {
   await page.getByText('Assistant usage limit reached. Try again later.').waitFor();
 
   guideAtLimit=false;
+  await coach.getByRole('link',{name:'CORE intelligence'}).click();
   assert.equal(await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).count(),0);
   await button('Allow CORE context consent');
   await page.getByText('Consent saved.').waitFor();
@@ -758,6 +765,16 @@ try {
   await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await staff.getByText('CORE consent is required for this case.').waitFor();
   await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).waitFor({state:'hidden'});
+
+  assert.equal(await staff.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.goto(origin+'/coach');
+  await page.getByRole('heading',{name:'Open your portal'}).waitFor();
+  assert.equal(await page.getByRole('navigation',{name:'Coach navigation'}).count(),0);
+  assert.equal(await page.getByRole('link',{name:'Continue to your portal'}).getAttribute('href'),'/client');
+  await staff.goto(origin+'/client');
+  await staff.getByRole('heading',{name:'Open your portal'}).waitFor();
+  assert.equal(await staff.getByRole('region',{name:'Profile settings'}).count(),0);
+  assert.equal(await staff.getByRole('link',{name:'Continue to your portal'}).getAttribute('href'),'/coach');
 
   assert.deepEqual(consoleErrors, []);
   console.log('Sprint 03, BIO, FUEL, GUIDE and CORE client and consultant browser flows passed.');
