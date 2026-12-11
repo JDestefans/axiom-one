@@ -20,3 +20,5 @@ Sprint migrations live under `supabase/migrations/`. The historical migrations a
 Client intelligence sharing requires the original profile and goals consent plus a separate opt-in. Staff must have an active assignment and verified MFA. Private progress photos remain client-only. Standard Supabase transport and RLS protect messaging. It is an asynchronous portal inbox.
 
 The interview guide may select an approved unanswered prompt. The default guide is deterministic. No external AI model receives client answers, writes records, offers treatment advice or manages care. Optimization ratings are self-reported, equally weighted and non-diagnostic. The review queue sorts new side-effect observations ahead of recent check-ins and messages.
+
+See [Sprint 03 acceptance](docs/sprint-03-acceptance.md) and [AXIOM//BIO architecture and acceptance](docs/axiom-bio.md). Run `supabase/tests/axiom_bio.sql` in a rolled-back transaction to verify the BIO data policies.

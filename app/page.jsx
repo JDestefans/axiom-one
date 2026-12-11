@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Enrollments from './enrollments';
+import { BioReviewQueue } from './bio/workspace';
 import IntelligenceWorkspace, { ReviewQueue } from './intelligence/workspace';
 import { db, invokeEnrollment, productionOrigin, unwrap } from './supabase';
 
@@ -239,6 +240,7 @@ function StaffDashboard({ portal, busy, run, reload, notify }) {
         <article><small>Shared goals</small><h2>{goals.length}</h2></article>
       </div>
       <ReviewQueue staffId={profile.id} openClient={openClient} />
+      <BioReviewQueue staffId={profile.id} openClient={openClient} />
       {selected && (
         <section>
           <h2 ref={dashboardHeading} tabIndex={-1}>{selected.display_name} · Client dashboard</h2>
@@ -332,7 +334,7 @@ export default function Home() {
 
   return (
     <main>
-      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.4.2</small></header>
+      <header>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.5.0</small></header>
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (

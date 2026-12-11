@@ -8,8 +8,10 @@ const clientId = '10000000-0000-4000-8000-000000000001';
 const consultantId = '10000000-0000-4000-8000-000000000002';
 const seed = {
   enrollment_requests: [], goals: [],
+  bio_registry: [{ code: 'glucose', name: 'Glucose', domain: 'Metabolic health', canonical_unit: 'mg/dL', aliases: ['fasting glucose'] }],
+  bio_unit_conversions: [{ biomarker_code: 'glucose', input_unit: 'mmol/l', factor: 18.0182 }],
   sharing_consents: [{ client_id: clientId, granted: true }],
-  protocol_entries: [{ id: 'protocol-1', client_id: clientId, title: 'Synthetic routine', documentation: 'Agreed test plan' }],
+  protocol_entries: [{ id: 'protocol-1', client_id: clientId, title: 'Synthetic routine', created_at: '2026-01-15T00:00:00Z', documentation: 'Agreed test plan' }],
   client_assignments: [{ client_id: clientId, consultant_id: consultantId, active: true }],
 };
 const rows = structuredClone(seed);
@@ -20,6 +22,41 @@ const replies = {
 };
 const consoleErrors = [];
 const photos = new Map();
+const originals = new Map();
+function syntheticPDF() {
+  const stream = 'BT /F1 14 Tf 35 100 Td (Glucose 101 mg/dL) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 140] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>
+stream
+${stream}
+endstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj
+${object}
+endobj
+`;
+    return offset;
+  });
+  const start = pdf.length;
+  pdf += `xref
+0 6
+0000000000 65535 f${' '}
+${offsets.map(offset => String(offset).padStart(10,'0') + ' 00000 n ').join('\n')}
+trailer
+<< /Root 1 0 R /Size 6 >>
+startxref
+${start}
+%%EOF
+`;
+  return Buffer.from(pdf);
+}
 let priorityAt = '2026-12-09T00:00:00.000001Z';
 
 async function session(staff) {
@@ -56,6 +93,26 @@ async function session(staff) {
         checkins: 1, messages: 1, latest_at: priorityAt,
       }]);
     }
+    if (path === '/rest/v1/rpc/bio_review_queue') {
+      if (!staff || !rows.bio_consents?.[0]?.granted) return reply([]);
+      return reply((rows.bio_reports ?? []).flatMap(report => {
+        const count = rows.bio_observations?.filter(result => result.report_id === report.id).length ?? 0;
+        return count ? [{ report_id: report.id, client_id: clientId, display_name: 'Synthetic Client',
+          laboratory: report.laboratory, last_confirmed_at: priorityAt, confirmed_count: count }] : [];
+      }));
+    }
+    if (path.includes('/bio-reports-private/')) {
+      const key = path.split('/bio-reports-private/')[1];
+      if (staff && !rows.bio_consents?.[0]?.granted) return reply({}, 403);
+      if (req.method() === 'POST') {
+        originals.set(key, req.postDataBuffer());
+        return reply({ Key: key });
+      }
+      if (req.method() === 'GET' && originals.has(key)) {
+        return route.fulfill({ status: 200, headers: replies, contentType: 'application/octet-stream', body: originals.get(key) });
+      }
+      return reply({}, 404);
+    }
     if (path.startsWith('/storage/v1/object/list/')) {
       return reply([...photos.keys()].map(name => ({ id: name, name: name.split('/').at(-1) })));
     }
@@ -82,10 +139,22 @@ async function session(staff) {
     const accepted = row => [...url.searchParams].every(([key, value]) =>
       value.startsWith('eq.') ? String(row[key]) === value.slice(3)
         : value.startsWith('lt.') ? String(row[key]) < value.slice(3) : true);
+    if (staff && ['bio_reports','bio_observations','bio_monitoring','bio_guidance'].includes(model) && !rows.bio_consents?.[0]?.granted) {
+      return reply([]);
+    }
     if (req.method() === 'POST') {
       const data = req.postDataJSON();
+      if (model === 'bio_observations') {
+        for (const [index, item] of data.entries()) rows[model].unshift({
+          ...item, id: `observation-${Date.now()}-${index}`, biomarker_code: 'glucose', canonical_unit: 'mg/dL',
+          canonical_value: item.raw_unit === 'mmol/L' ? Number((item.raw_value * 18.0182).toFixed(4)) : item.raw_value, confirmed_at: priorityAt,
+        });
+        return route.fulfill({ status: 201, headers: replies });
+      }
+      const single = model === 'bio_reports';
       rows[model].unshift({ id: model + '-' + rows[model].length, consultant_id: consultantId, sender_id: id,
-        submitted_at: '2026-12-09T00:00:00Z', sent_at: '2026-12-09T00:00:00Z', status: 'proposed', ...data });
+        submitted_at: '2026-12-09T00:00:00Z', created_at: priorityAt, sent_at: '2026-12-09T00:00:00Z', status: 'proposed', ...data });
+      if (single) return reply(rows[model][0], 201);
       return route.fulfill({ status: 201, headers: replies });
     }
     if (req.method() === 'PATCH') {
@@ -93,12 +162,16 @@ async function session(staff) {
       for (const row of matching) Object.assign(row, req.postDataJSON());
       return reply(matching[0] ?? {});
     }
-    return reply(rows[model].filter(accepted));
+    const found = rows[model].filter(accepted);
+    if (url.searchParams.get('order')?.startsWith('observed_at.desc')) {
+      found.sort((a,b) => b.observed_at.localeCompare(a.observed_at));
+    }
+    return reply(found);
   });
 
   const response = await page.goto(origin);
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.4.2').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · v0.5.0').waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -252,8 +325,88 @@ try {
   await staff.getByText('No new activity to review.').waitFor();
   assert.equal(rows.consultant_reviews[0].reviewed_through, priorityAt);
 
+  await open('BIO');
+  await page.getByRole('heading', { name: 'Biological intelligence dashboard' }).waitFor();
+  await page.getByRole('button', { name: 'Add or import results' }).click();
+  await page.getByLabel('Original file').setInputFiles({
+    name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: syntheticPDF(),
+  });
+  await fill('Report laboratory', 'Synthetic PDF Laboratory');
+  await button('Preserve original and prepare draft');
+  await page.getByText('Check all candidates and add any missing values from the original.').waitFor({ timeout: 15000 });
+  assert.equal(await page.getByLabel('Reported value').inputValue(), '101');
+  await button('Review draft');
+  await page.getByRole('heading', { name: 'Confirm biomarker results' }).waitFor();
+  assert.equal(rows.bio_observations?.length ?? 0, 0);
+  await button('Confirm and save 1 results');
+  await page.getByText('Confirmed results saved.').waitFor();
+
+  await page.getByLabel('Original file').setInputFiles({
+    name: 'synthetic.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,value,unit,collected_on,reference_low,reference_high\nglucose,5,mmol/L,2026-01-15,3,6\n'),
+  });
+  await fill('Report laboratory', 'Synthetic CSV Laboratory');
+  await button('Preserve original and prepare draft');
+  await page.getByLabel('Reported value').waitFor();
+  await page.waitForFunction(() => document.querySelector('input[inputmode=decimal]')?.value === '5');
+  await button('Review draft');
+  await page.getByText('2026-01-15 · 5 mmol/L → 90.091 mg/dL').waitFor();
+  await button('Confirm and save 1 results');
+  await page.getByText('Confirmed results saved.').waitFor();
+
+  await button('Biomarkers');
+  await page.getByRole('img', { name: /^Biomarker history chart/ }).waitFor().catch(async error => {
+    console.error(consoleErrors);
+    console.error((await page.locator('body').innerText()).slice(-1800));
+    throw error;
+  });
+  await page.locator('select[aria-label="Recorded result"]').selectOption({ value: '0' }).catch(async error => {
+    console.error(await page.locator('select').evaluateAll(items => items.map(item => ({ label: item.getAttribute('aria-label'), options: [...item.options].map(option => option.value) }))));
+    console.error(consoleErrors);
+    throw error;
+  });
+  await page.getByText('Lab reference interval · 3 to 6 mmol/L').waitFor();
+  await button('Monitoring');
+  await fill('Personal baseline', '90');
+  await fill('Baseline date', '2026-01-15');
+  await button('Save monitoring preferences');
+  await page.getByText('Saved.', { exact: true }).waitFor();
+  await button('Laboratory reports');
+  await page.getByRole('button', { name: 'View confirmed results' }).first().click();
+  await page.getByText(/90\.091 mg\/dL normalized/).waitFor();
+
+  await button('Add or import results');
+  await page.getByLabel('Original file').setInputFiles({
+    name: 'synthetic-bio.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMw7igHAAIkATPrnQvHAAAAAElFTkSuQmCC', 'base64'),
+  });
+  await fill('Report laboratory', 'Synthetic Image Laboratory');
+  await button('Preserve original and prepare draft');
+  await page.getByText('Image preserved. Enter the results from the original.').waitFor();
+  await page.getByLabel('Original report', { exact: true }).selectOption('');
+  await fill('Biomarker name', 'glucose');
+  await fill('Reported value', '98');
+  await fill('Reported unit', 'mg/dL');
+  await fill('Collection date', '2026-02-04');
+  await button('Review draft');
+  await button('Confirm and save 1 results');
+  await page.getByText('Confirmed results saved.').waitFor();
+  assert.equal(rows.bio_observations[0].source, 'manual');
+
+  assert.equal(await staff.getByRole('button', { name: 'Open BIO reports' }).count(), 0);
+  await button('Allow biological data sharing');
+  await page.getByText('Biological data sharing allowed.').waitFor();
+  await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await staff.getByRole('button', { name: 'Open BIO reports' }).first().click();
+  await staff.getByRole('heading', { name: 'Laboratory reports' }).waitFor();
+  await button('Revoke biological data sharing');
+  await page.getByText('Biological data sharing revoked.').waitFor();
+  await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await staff.getByText('The client has not shared their biological data.').waitFor();
+  await staff.getByRole('button', { name: 'Open BIO reports' }).first().waitFor({ state: 'hidden' });
+
   assert.deepEqual(consoleErrors, []);
-  console.log('Sprint 03 responsive client and consultant browser flows passed.');
+  console.log('Sprint 03 regression and Sprint 04 BIO client and consultant browser flows passed.');
   await consultant.context.close();
 } finally {
   await client.context.close();

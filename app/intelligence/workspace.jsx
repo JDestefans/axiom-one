@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db, unwrap } from '../supabase';
 import Messages from './messages';
+import BioWorkspace from '../bio/workspace';
 import Photos from './photos';
 import { Assessments, Feedback, RecordState, Records, useRows, useSave } from './records';
 
@@ -8,7 +9,7 @@ const panels = [
   ['overview', 'Overview'], ['profile', 'Profile'], ['intake', 'Intake'],
   ['optimization', 'Optimization'], ['vector', 'VECTOR'], ['protocol', 'PROTOCOL'],
   ['measurements', 'Measurements'], ['photos', 'Private photos'], ['wellness', 'Daily wellness'],
-  ['weekly', 'Weekly check-ins'], ['messages', 'Messages'],
+  ['weekly', 'Weekly check-ins'], ['messages', 'Messages'], ['bio', 'BIO'],
 ];
 
 function Summary({ clientId, showMessages }) {
@@ -46,7 +47,7 @@ function Summary({ clientId, showMessages }) {
 }
 
 export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview' }) {
-  const [panel, setPanel] = useState(initialPanel);
+  const [panel, setPanel] = useState(initialPanel === 'bio-reports' ? 'bio' : initialPanel);
   const staff = Boolean(staffId);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
@@ -99,8 +100,10 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {panel === 'intake' && <Assessments clientId={clientId} staff={staff} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
+      {panel === 'bio' && <BioWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
+        initialView={initialPanel === 'bio-reports' ? 'reports' : 'overview'} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
-      {!['overview', 'intake', 'optimization', 'messages', 'photos'].includes(panel) &&
+      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
     </div>
   );

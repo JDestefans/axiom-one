@@ -5,7 +5,7 @@ import { domains, intakeSteps, localDate, nextIntakeStep, ratingLabels, summariz
 
 const PAGE_SIZE = 20;
 
-export function useRows(factory, identity, { revalidate = false } = {}) {
+export function useRows(factory, identity, { revalidate = false, keepPrevious = false } = {}) {
   const [revision, setRevision] = useState(0);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [result, setResult] = useState(null);
@@ -26,7 +26,7 @@ export function useRows(factory, identity, { revalidate = false } = {}) {
       if (document.visibilityState === 'visible') load();
     }
 
-    setResult(null);
+    if (!keepPrevious) setResult(null);
     load();
     const interval = revalidate ? window.setInterval(refreshVisible, 15000) : null;
     if (revalidate) {
@@ -39,7 +39,7 @@ export function useRows(factory, identity, { revalidate = false } = {}) {
       document.removeEventListener('visibilitychange', refreshVisible);
       window.removeEventListener('focus', refreshVisible);
     };
-  }, [identity, limit, revision, revalidate]); // The identity contains every query parameter.
+  }, [identity, limit, revision, revalidate, keepPrevious]); // The identity contains every query parameter.
   return {
     rows: result?.rows?.slice(0, limit) ?? [],
     error: result?.error,
