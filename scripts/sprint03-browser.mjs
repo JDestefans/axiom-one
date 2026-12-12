@@ -1,10 +1,12 @@
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { chromium } from 'playwright-core';
 import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.8.5':'v0.8.4');
 const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
 const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const clientId = '10000000-0000-4000-8000-000000000001';
@@ -190,6 +192,7 @@ async function session(staff) {
       }]);
     }
     if (path==='/rest/v1/rpc/core_portfolio') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[coreRow]:[]);
+    if (path==='/rest/v1/rpc/guide_authorized') return reply(Boolean(staff&&req.postDataJSON().target===clientId&&rows.guide_consents?.[0]?.core_enabled));
     if (path==='/rest/v1/rpc/core_case_access') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[{client_id:clientId}]:[]);
     if (path==='/rest/v1/rpc/core_timeline') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?coreTimeline:[]);
     if (path==='/rest/v1/rpc/core_decide_item') {
@@ -325,7 +328,7 @@ async function session(staff) {
 
   const response = await page.goto(origin+(staff?'/coach':'/client'));
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · v0.8.4').waitFor();
+  await page.getByText('DEVELOPMENT PORTAL · '+expectedVersion).waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -467,6 +470,19 @@ try {
   const staff = consultant.page;
   const coach = staff.getByRole('navigation',{name:'Coach navigation'});
   assert.equal(await staff.getByRole('heading',{name:'AXIOM//CORE command center'}).count(),0);
+  const screenshotDirectory=process.env.AXIOM_SCREENSHOTS;
+  if(screenshotDirectory){
+    mkdirSync(screenshotDirectory,{recursive:true});
+    await coach.getByRole('link',{name:'Overview',exact:true}).click();
+    await coach.getByRole('link',{name:'Overview',exact:true}).and(staff.locator('[aria-current]')).waitFor();
+    for(const [layout,viewport] of Object.entries({desktop:{width:1440,height:1000},mobile:{width:390,height:844}})){
+      for(const [name,portalPage] of [['coach',staff],['client',page]]){
+        await portalPage.setViewportSize(viewport);
+        await portalPage.evaluate(()=>window.scrollTo(0,0));
+        await portalPage.screenshot({path:join(screenshotDirectory,name+'-'+layout+'.png'),animations:'disabled'});
+      }
+    }
+  }
   await coach.getByRole('link',{name:'Review queues'}).click();
   await staff.getByText('No new activity to review.').waitFor();
   await coach.getByRole('link',{name:'Clients',exact:true}).click();
@@ -740,6 +756,14 @@ try {
   await staff.getByText('Source-backed observation queued for review.').waitFor();
 
   await nav.getByRole('button',{name:'Case file'}).click();
+  if(expectedVersion!=='v0.8.4'){
+    await staff.getByRole('button',{name:'Prepare printable progress report'}).click();
+    const report=staff.getByRole('dialog',{name:'Coaching progress report'});
+    await report.getByText('Authorized timeline records').waitFor();
+    const pdf=await staff.pdf();
+    assert.equal(pdf.subarray(0,4).toString(),'%PDF');
+    await report.getByRole('button',{name:'Close report'}).click();
+  }
   await staff.getByLabel('Case item type',{exact:true}).selectOption('recommendation');
   await staff.getByLabel('Case title',{exact:true}).fill('Synthetic CORE education');
   await staff.getByLabel('Internal case notes',{exact:true}).fill('Synthetic internal note only');

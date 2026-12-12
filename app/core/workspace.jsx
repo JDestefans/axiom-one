@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import {db,unwrap} from '../supabase';
 import {Feedback,RecordState,useRows,useSave} from '../intelligence/records';
 import {localDate} from '../intelligence/model.mjs';
@@ -82,6 +83,7 @@ function ScopedCoreWorkspace({clientId,staffId,openClient,initialView}) {
 
 function CaseWorkspace({clientId,staffId,openClient,initialView}) {
   const [panel,setPanel]=useState(initialView);
+  const [report,setReport]=useState(null);
   const cases=useRows(()=>db.from('core_case_items').select('*,core_decisions(id,decision,rationale,created_at)')
     .eq('client_id',clientId).eq('consultant_id',staffId).order('created_at',{ascending:false}),`core-case:${clientId}`,{keepPrevious:true});
   const session=useSave();
@@ -94,20 +96,31 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
     timeline.refresh();
   }
 
+  async function freshReport() {
+    const allowed=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
+    if(allowed.error||allowed.data!==true)throw new Error('CORE access unavailable.');
+    const fresh=unwrap(await db.rpc('core_timeline',{target:clientId,since:end,through:today}).limit(301));
+    const confirmation=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
+    if(confirmation.error||confirmation.data!==true)throw new Error('CORE access changed.');
+    return {format:'AXIOM authorized client summary v1',clientId,from:end,through:today,
+      exportedAt:new Date().toISOString(),truncated:fresh.length>300,
+      limitations:'Authorized records only. Dates show observed timing and cannot establish causation.',records:fresh.slice(0,300)};
+  }
+
   function exportReport() {
     void session.save(async()=>{
-      const allowed=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
-      if (allowed.error||allowed.data!==true) throw new Error('CORE access unavailable.');
-      const fresh=unwrap(await db.rpc('core_timeline',{target:clientId,since:end,through:today}).limit(301));
-      const confirmation=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
-      if (confirmation.error||confirmation.data!==true) throw new Error('CORE access changed.');
-      const payload={format:'AXIOM authorized client summary v1',clientId,from:end,through:today,
-        exportedAt:new Date().toISOString(),truncated:fresh.length>300,
-        limitations:'Authorized records only. Dates show observed timing and cannot establish causation.',records:fresh.slice(0,300)};
+      const payload=await freshReport();
       const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
       const anchor=document.createElement('a');anchor.href=url;anchor.download='axiom-core-case-summary.json';anchor.click();
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
     },'Authorized summary exported.');
+  }
+  function printProgress() {
+    setReport(null);
+    void session.save(async()=>{
+      const payload=await freshReport();
+      setReport(payload);
+    },'Report prepared.');
   }
   return <section>
     <h3>AXIOM//CORE case workspace</h3>
@@ -117,12 +130,37 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
     </nav>
     {panel==='case'&&<>
       <button disabled={session.busy} onClick={exportReport}>Export 90-day record summary</button>
+      <button disabled={session.busy} onClick={printProgress}>Prepare printable progress report</button>
       <Feedback status={session.status} />
       <CaseFile cases={cases} addItem={addItem} refresh={()=>{cases.refresh();timeline.refresh();}} />
     </>}
     {panel==='timeline'&&<Timeline state={timeline} clientId={clientId} openClient={openClient} addItem={addItem} />}
     {panel==='ask'&&<Assistant clientId={clientId} openClient={openClient} />}
     {panel==='evidence'&&<Evidence />}
+    {report&&createPortal(<div className="axiom-print-sheet" role="dialog" aria-labelledby="report-title">
+      <div className="actions report-screen-actions">
+        <button onClick={()=>setReport(null)}>Close report</button>
+        <button disabled={session.busy} onClick={()=>void session.save(async()=>{
+          setReport(null);
+          const latest=await freshReport();
+          setReport(latest);
+          requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));
+        },'Report prepared for printing.')}>Print or save PDF</button>
+      </div>
+      <p className="report-brand">AXIOM//ONE</p>
+      <h1 id="report-title">Coaching progress report</h1>
+      <p>{report.from} through {report.through} · Prepared {report.exportedAt.slice(0,10)}</p>
+      <p>Nonmedical coaching observations. {report.limitations}</p>
+      {report.truncated&&<p>Showing the first 300 authorized records in this period.</p>}
+      <table><caption>Authorized timeline records</caption>
+        <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Observation</th></tr></thead>
+        <tbody>{report.records.map((record,index)=><tr key={index}>
+          <td>{record.event_on}</td><td>{record.category} · {record.label}</td>
+          <td>{[record.value,record.unit].filter(value=>value!=null).join(' ')}</td>
+        </tr>)}</tbody>
+      </table>
+      {!report.records.length&&<p>No authorized records in this period.</p>}
+    </div>,document.body)}
   </section>;
 }
 

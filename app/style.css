@@ -86,3 +86,17 @@ button { min-height: 44px; }
   .coach-nav { position:static; flex-direction:row; flex-wrap:wrap; border-inline-end:0; border-block-end:1px solid var(--border); padding:0 0 0.5rem; }
   .coach-nav a { padding-inline:0.55rem; }
 }
+
+.axiom-print-sheet { position:fixed; z-index:100; inset:0; background:var(--background); padding:clamp(1rem,4vw,3rem); overflow:auto; }
+.axiom-print-sheet table { border-collapse:collapse; width:100%; overflow-wrap:anywhere; }
+.axiom-print-sheet caption { text-align:start; font-weight:700; padding-block:0.8rem; }
+.axiom-print-sheet :is(th,td) { text-align:start; padding:0.6rem; border-bottom:1px solid var(--border); }
+.report-brand { color:var(--accent); font-size:1.35rem; font-weight:800; }
+@media print {
+  body:has(.axiom-print-sheet)>:not(.axiom-print-sheet) { display:none!important; }
+  .axiom-print-sheet { position:static; padding:0; color:#111; background:#fff; overflow:visible; }
+  .axiom-print-sheet .report-screen-actions { display:none; }
+  .axiom-print-sheet tr { break-inside:avoid; }
+  .axiom-print-sheet :is(th,td) { border-color:#888; }
+  .report-brand { color:#006b5d; }
+}

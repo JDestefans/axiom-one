@@ -82,18 +82,6 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
 
   return (
     <div className="intelligence-workspace">
-      {!staff && (
-        <section>
-          <h3>Client intelligence sharing</h3>
-          <p>Your assigned consultant can see your client intelligence records and exchange messages with you when both sharing controls are enabled. Progress photos stay private.</p>
-          {!sharing && <p>Profile and goals sharing is currently disabled.</p>}
-          {scope.error && <RecordState state={scope} />}
-          <button disabled={busy || scope.loading || scope.error} onClick={toggleConsent}>
-            {signedConsent?.granted ? 'Revoke client intelligence sharing' : 'Allow client intelligence sharing'}
-          </button>
-          <Feedback status={status} />
-        </section>
-      )}
       <nav aria-label="Client intelligence" className="intelligence-nav">
         {(staff?[...panels,['core','CORE']]:panels).filter(([key]) => key !== 'photos' || !staff).map(([key, label]) => (
           <button key={key} type="button" aria-pressed={key === panel} onClick={() => setPanel(key)}>{label}</button>
@@ -113,6 +101,18 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
       {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
+      {!staff && (
+        <section>
+          <h3>Client intelligence sharing</h3>
+          <p>Your assigned consultant can see your client intelligence records and exchange messages with you when both sharing controls are enabled. Progress photos stay private.</p>
+          {!sharing && <p>Profile and goals sharing is currently disabled.</p>}
+          {scope.error && <RecordState state={scope} />}
+          <button disabled={busy || scope.loading || scope.error} onClick={toggleConsent}>
+            {signedConsent?.granted ? 'Revoke client intelligence sharing' : 'Allow client intelligence sharing'}
+          </button>
+          <Feedback status={status} />
+        </section>
+      )}
     </div>
   );
 }

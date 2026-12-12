@@ -372,7 +372,7 @@ export default function Portal({mode='home'}) {
 
   return (
     <main className={'portal portal-'+mode}>
-      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.4</small></div>
+      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.5</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
       </header>
@@ -407,6 +407,7 @@ export default function Portal({mode='home'}) {
             <AgreementGate {...{busy,run}} profileTools={<BetaFeedback {...{busy,run}}/>}><section>
               <h1>Welcome, {profile.display_name}</h1>
               <p className="portal-intro">Use your client workspace to track goals and share updates. Coaching is educational and nonmedical. Contact emergency services if you need immediate help.</p>
+              <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
               <h2>Sharing consent</h2>
               <p>Development only. Use test data. Sharing lets your assigned consultant view your profile and shared goals.</p>
               {consent && (
@@ -415,7 +416,6 @@ export default function Portal({mode='home'}) {
                   <button disabled={busy} onClick={changeConsent}>{consent.granted ? 'Revoke sharing' : 'Allow sharing'}</button>
                 </>
               )}
-              <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
               <h2>My goals</h2>
               {goals.map(goal => <article key={goal.id}>{goal.title} · {goal.status}</article>)}
             </section>
