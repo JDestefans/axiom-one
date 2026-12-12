@@ -147,4 +147,37 @@ do $$ begin
   end if;
 end; $$;
 reset role;
-select 'Beta invitation, adult attestation, agreements, MFA, account classes, visibility and feedback permissions passed' as result;
+update axiom_private.beta_release_gate set enabled=true;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}',true);
+do $$ begin
+  begin
+    perform public.manage_beta_access('e2100000-0000-4000-8000-000000000004','suspend','operational_review');
+    raise exception 'AAL1 could suspend a participant';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+select public.manage_beta_access('e2100000-0000-4000-8000-000000000004','suspend','security_review');
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000004","role":"authenticated","aal":"aal1"}',true);
+do $$ begin
+  if axiom_private.can_read_client(auth.uid()) or public.beta_feature_access('experiment',false) then
+    raise exception 'Suspended participant retained access with an existing session';
+  end if;
+end $$;
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+select public.manage_beta_access('e2100000-0000-4000-8000-000000000004','reactivate','operational_review');
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000004","role":"authenticated","aal":"aal1"}',true);
+do $$ begin
+  if not public.beta_feature_access('experiment',false) then raise exception 'Reactivation did not restore eligible access'; end if;
+end $$;
+select set_config('request.jwt.claims','{"sub":"e2100000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}',true);
+select public.manage_beta_access('e2100000-0000-4000-8000-000000000004','terminate','participant_request');
+do $$ begin
+  if (select count(*) from public.beta_access_history())<>3 then raise exception 'Access audit incomplete'; end if;
+  begin
+    perform public.manage_beta_access('e2100000-0000-4000-8000-000000000004','reactivate','operational_review');
+    raise exception 'Terminated access could be reactivated';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+select 'Beta invitation, adult attestation, agreements, MFA, account classes, visibility, feedback permissions and access lifecycle passed' as result;

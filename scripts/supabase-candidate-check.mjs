@@ -16,8 +16,8 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 try {
   const dir='supabase/migrations';
   const setupMigrations = readdirSync(dir).filter(name =>
-    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql') || name.endsWith('_private_beta_controls.sql')));
-  assert.equal(setupMigrations.length,9);
+    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql') || name.endsWith('_private_beta_controls.sql') || name.endsWith('_beta_access_lifecycle.sql')));
+  assert.equal(setupMigrations.length,10);
   for(const file of setupMigrations) {
     await db.exec(readFileSync(dir+'/'+file,'utf8'));
   }

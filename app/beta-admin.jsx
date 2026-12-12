@@ -69,16 +69,35 @@ function FeedbackReport({row,busy,run,refresh}) {
   </article>;
 }
 
+function BetaAccess({row,last,busy,change}) {
+  const [reason,setReason]=useState('operational_review');
+  if(row.classification!=='private_beta'||last?.action==='terminate')return null;
+  const actions=row.active?['suspend','terminate']:last?.action==='suspend'?['reactivate','terminate']:['terminate'];
+  return <div className="actions">
+    <label>Access change reason for {row.display_name}<select value={reason} onChange={event=>setReason(event.target.value)}>
+      <option value="operational_review">Operational review</option><option value="participant_request">Participant request</option>
+      <option value="security_review">Security review</option><option value="beta_ended">Beta ended</option>
+    </select></label>
+    {actions.map(action=><button key={action} disabled={busy} onClick={()=>{
+      if(action==='terminate'&&!window.confirm('End this participant’s beta access? This cannot be undone here.'))return;
+      change(row.id,action,reason);
+    }}>{action==='terminate'?'End beta access':action==='suspend'?'Suspend access':'Reactivate access'}</button>)}
+  </div>;
+}
+
 export default function BetaAdmin({admin,busy,run}) {
   const [state,setState]=useState(null);
   const [feedback,setFeedback]=useState([]);
+  const [accessHistory,setAccessHistory]=useState(null);
   const [error,setError]=useState(false);
   const [feature,setFeature]=useState('');
   const refresh=useCallback(async()=>{
-    const [inbox,workspace]=await Promise.all([db.rpc('beta_feedback_inbox'),
-      admin?db.rpc('beta_admin_workspace'):Promise.resolve({data:null})]);
+    const [inbox,workspace,history]=await Promise.all([db.rpc('beta_feedback_inbox'),
+      admin?db.rpc('beta_admin_workspace'):Promise.resolve({data:null}),
+      admin?db.rpc('beta_access_history'):Promise.resolve({data:[]})]);
     setFeedback(unwrap(inbox)??[]);
     setState(unwrap(workspace));
+    setAccessHistory(history.error?null:history.data??[]);
     setError(false);
   },[admin]);
   useEffect(()=>{refresh().catch(()=>setError(true));},[refresh]);
@@ -99,6 +118,8 @@ export default function BetaAdmin({admin,busy,run}) {
         <p>{row.accepted_required} of 8 beta agreements · {row.adult_confirmed?'Adult eligibility confirmed':'Adult confirmation pending'} · {row.sharing_enabled?'Consultant sharing enabled':'Consultant sharing disabled'}</p>
         <p>Sharing scopes · Client intelligence {row.intelligence_sharing?'on':'off'} · BIO {row.biological_sharing?'on':'off'} · FUEL {row.nutrition_sharing?'on':'off'} · CORE {row.core_enabled?'on':'off'}</p>
         <p>{row.active_days} beta feature days in 30 days · {row.outstanding_actions} outstanding consultant actions</p>
+        {accessHistory&&<BetaAccess {...{row,busy}} last={accessHistory.find(event=>event.client_id===row.id)}
+          change={(target,action_value,reason_value)=>rpc('manage_beta_access',{target,action_value,reason_value})}/>}
         <EditableClass {...{row,busy}} type="client"
           onChange={(target,target_type,classification_value)=>rpc('assign_membership',{target,target_type,classification_value})}/>
       </article>)}</details>
@@ -115,6 +136,9 @@ export default function BetaAdmin({admin,busy,run}) {
           save={(requested,audience_value,enabled_value)=>rpc('beta_configure_flag',{requested,audience_value,enabled_value})}
           assign={(requested,target,enabled_value)=>rpc('beta_assign_flag',{requested,target,enabled_value})}/>
       </div>)}</details>
+      {accessHistory&&<details><summary>Access history</summary>{accessHistory.map(event=><p key={event.id}>
+        {event.client_id} · {event.action} · {event.reason.replaceAll('_',' ')} · Actor {event.actor_id??'former admin'} · {new Date(event.recorded_at).toLocaleString()}
+      </p>)}</details>}
       <details><summary>Classification history</summary>{state.audit.map(row=><p key={row.id}>
         {row.client_id??row.request_id} · Actor {row.actor_id??'system'} · {accountClasses[row.previous_class]} → {accountClasses[row.new_class]} · {new Date(row.changed_at).toLocaleString()}
       </p>)}</details>
