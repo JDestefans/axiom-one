@@ -12,31 +12,30 @@ grant usage on schema auth to authenticated;
 create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_app_meta_data jsonb);
+-- Storage metadata stand-in. Application migrations are responsible for all policies.
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(bucket_id text references storage.buckets(id),name text,primary key(bucket_id,name));
+create function storage.foldername(name text) returns text[] language sql immutable as $$
+  select (string_to_array(name,'/'))[1:cardinality(string_to_array(name,'/'))-1]
+$$;
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated;
+grant select,insert,update,delete on storage.objects to authenticated;
 `);
 try {
   const dir='supabase/migrations';
-  const setupMigrations = readdirSync(dir).filter(name =>
-    name.endsWith('.sql') && (name < '20261209070050' || name.endsWith('_versioned_client_agreements.sql') || name.endsWith('_sandbox_membership_ledger.sql') || name.endsWith('_private_beta_controls.sql') || name.endsWith('_beta_access_lifecycle.sql')));
-  assert.equal(setupMigrations.length,10);
-  for(const file of setupMigrations) {
+  for(const file of readdirSync(dir).filter(name=>name.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(dir+'/'+file,'utf8'));
   }
-  // The candidate harness uses the actual identity migrations and projections of module tables.
-  await db.exec(`
-    create table public.core_case_items(client_id uuid,kind text,state text);
-    create table public.client_intelligence_consents(client_id uuid,granted boolean);
-    create table public.bio_consents(client_id uuid,granted boolean);
-    create table public.fuel_consents(client_id uuid,granted boolean);
-    create table public.guide_consents(client_id uuid,guide_enabled boolean,core_enabled boolean);
-  `);
-  const beta=await db.exec('begin;'+readFileSync('supabase/tests/private_beta.sql','utf8')+'rollback;');
-  const betaEvidence=beta.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
-  assert.ok(betaEvidence);
-  console.log(betaEvidence.result);
-  const sandbox=await db.exec('begin;'+readFileSync('supabase/tests/sandbox_membership.sql','utf8')+'rollback;');
-  const membershipEvidence=sandbox.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
-  assert.ok(membershipEvidence);
-  console.log(membershipEvidence.result);
+  const tests='supabase/tests';
+  for(const file of readdirSync(tests).filter(name=>name.endsWith('.sql')&&name!=='client_agreements.sql').sort()){
+    const close=file==='rc1_personas.sql'?'commit;':'rollback;';
+    const suite=await db.exec('begin;'+readFileSync(tests+'/'+file,'utf8')+close);
+    const evidence=suite.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
+    assert.ok(evidence,file+' did not return verification evidence');
+    console.log(evidence.result);
+  }
   const results=await db.exec('begin;'+readFileSync('supabase/tests/client_agreements.sql','utf8')+'commit;');
   const evidence=results.flatMap(result=>result.rows).find(row=>typeof row.result==='string');
   assert.ok(evidence);
@@ -48,9 +47,11 @@ try {
   try {
     const [{rows:[totals]}]=await restored.exec(
       'select (select count(*)::int from axiom_private.agreement_versions) versions, '+
-      '(select count(*)::int from axiom_private.agreement_acceptances) receipts'
+      '(select count(*)::int from axiom_private.agreement_acceptances) receipts, '+
+      '(select count(*)::int from public.bio_observations) observations, '+
+      '(select count(*)::int from storage.objects) objects'
     );
-    assert.deepEqual(totals,{versions:4,receipts:1});
+    assert.deepEqual(totals,{versions:4,receipts:1,observations:2,objects:2});
     const verification=await restored.exec(`
       begin;
       set local role authenticated;
@@ -59,7 +60,7 @@ try {
       rollback;
     `);
     assert.equal(verification.flatMap(result=>result.rows).find(row=>row.receipts!==undefined).receipts,0);
-    console.log(`Synthetic agreement backup restored in ${Date.now()-started} ms; verified SHA-256 ${digest}.`);
+    console.log(`Synthetic database backup restored in ${Date.now()-started} ms; verified SHA-256 ${digest}.`);
   } finally {
     await restored.close();
   }

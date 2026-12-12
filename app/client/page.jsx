@@ -1,6 +1,6 @@
 import Portal from '../portal';
 
-export const metadata = { title:'Client portal | AXIOM//ONE' };
+export const metadata = { title:'Client portal | AXIOM//ONE', manifest:'/client/manifest.webmanifest', icons:{apple:'/client/icon-180.png'}, appleWebApp:{capable:true,title:'AXIOM ONE'} };
 export default function ClientPage() {
   return <Portal mode="client"/>;
 }

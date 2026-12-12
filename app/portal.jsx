@@ -10,6 +10,7 @@ import SandboxMembership from './sandbox-membership';
 import { BioReviewQueue } from './bio/workspace';
 import { FuelReviewQueue } from './fuel/workspace';
 import { CommandCenter, Evidence } from './core/workspace';
+import {RecordState,useRows} from './intelligence/records';
 import IntelligenceWorkspace, { ReviewQueue } from './intelligence/workspace';
 import { db, invokeEnrollment, productionOrigin, unwrap } from './supabase';
 
@@ -225,13 +226,29 @@ function StaffMfa({ busy, run, reload }) {
 }
 
 const coachSections = {
-  overview:'Overview', clients:'Clients', reviews:'Review queues', core:'CORE intelligence',
-  research:'Research', 'consultant-enrollments':'Enrollment', beta:'Beta operations', settings:'Settings',
+  overview:'Command Center', clients:'Clients', core:'CORE Intelligence', reviews:'Review Queue',
+  messages:'Messages', research:'Research', reports:'Reports', beta:'Beta Management', 'consultant-enrollments':'Enrollment', settings:'Settings',
 };
 
 function currentCoachSection() {
   const section=window.location.hash.slice(1);
   return Object.hasOwn(coachSections,section)?section:'overview';
+}
+
+function PortfolioSnapshot({staffId}) {
+  const state=useRows(()=>db.rpc('core_portfolio'),`coach-overview:${staffId}`,{revalidate:true});
+  if(!state.rows.length)return <RecordState state={state} empty="Portfolio totals appear for clients with CORE sharing enabled."/>;
+  const totals=state.rows.reduce((total,row)=>({
+    labs:total.labs+Number(row.lab_reports??0), goals:total.goals+Number(row.goal_milestones??0),
+    tasks:total.tasks+Number(row.pending_actions??0), complete:total.complete+Number(row.nutrition_complete??0),
+    inTarget:total.inTarget+Number(row.nutrition_in_target??0),
+  }),{labs:0,goals:0,tasks:0,complete:0,inTarget:0});
+  return <section>
+    <h3>Shared portfolio</h3>
+    <p>{totals.labs} lab reports for review · {totals.goals} goal milestones due · {totals.tasks} coaching actions</p>
+    <p>{totals.inTarget} of {totals.complete} complete nutrition logs within their approved targets.</p>
+    <a href="#core">Open CORE portfolio</a>
+  </section>;
 }
 
 function StaffDashboard({ portal, busy, run, reload, notify, savePassword }) {
@@ -266,7 +283,8 @@ function StaffDashboard({ portal, busy, run, reload, notify, savePassword }) {
           <article><small>Pending requests</small><h3>{requests.filter(request=>request.status==='pending').length}</h3></article>
           <article><small>Shared goals</small><h3>{goals.length}</h3></article>
         </div>
-        <p>Start with the review queues for recent client activity, or open a client workspace for records and messages.</p>
+        <PortfolioSnapshot staffId={profile.id}/>
+        <ReviewQueue staffId={profile.id} openClient={openClient} compact/>
         <div className="actions"><a href="#reviews">Open review queues</a><a href="#clients">Find a client</a></div>
       </>}
       {selected&&<section>
@@ -275,14 +293,15 @@ function StaffDashboard({ portal, busy, run, reload, notify, savePassword }) {
         <IntelligenceWorkspace key={selected.id+':'+selectedClient.panel} clientId={selected.id} staffId={profile.id}
           initialPanel={selectedClient.panel} openClient={openClient}/>
       </section>}
-      {section==='clients'&&<>
+      {['clients','messages','reports'].includes(section)&&<>
         <label>Search clients<input value={search} placeholder="Client name" onChange={event=>setSearch(event.target.value)}/></label>
         {clients.filter(client=>client.display_name.toLowerCase().includes(search.toLowerCase())).map(client=>
           <article key={client.id}>
             <strong>{client.display_name}</strong>
             <div className="actions">
-              <button onClick={()=>openClient(client.id)}>Open client dashboard</button>
-              <button onClick={()=>openClient(client.id,'messages')}>Open messages for {client.display_name}</button>
+              {section==='clients'&&<button onClick={()=>openClient(client.id)}>Open client dashboard</button>}
+              {section!=='reports'&&<button onClick={()=>openClient(client.id,'messages')}>Open messages for {client.display_name}</button>}
+              {section==='reports'&&<button onClick={()=>openClient(client.id,'core-case')}>Prepare report for {client.display_name}</button>}
             </div>
           </article>)}
         {!clients.length&&<p>No assigned clients with active consent.</p>}
@@ -372,7 +391,7 @@ export default function Portal({mode='home'}) {
 
   return (
     <main className={'portal portal-'+mode}>
-      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>DEVELOPMENT PORTAL · v0.8.5</small></div>
+      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.8.6</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
       </header>

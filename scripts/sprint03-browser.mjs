@@ -6,7 +6,8 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.8.5':'v0.8.4');
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.8.6':'v0.8.5');
+const rc=expectedVersion==='v0.8.6';
 const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
 const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const clientId = '10000000-0000-4000-8000-000000000001';
@@ -29,10 +30,17 @@ const consoleErrors = [];
 const photos = new Map();
 const originals = new Map();
 let guideAtLimit=false;
+const fixtureToday=new Date().toISOString().slice(0,10);
 const coreTimeline=[
   {source_table:'wellness_entries',source_ref:'2026-12-01',event_on:'2026-12-01',category:'Wellness',label:'Sleep',value:6,unit:'hours'},
   {source_table:'protocol_entries',source_ref:'synthetic-intervention',event_on:'2026-12-03',category:'PROTOCOL',label:'Synthetic intervention',details:'Documentation date'},
   {source_table:'wellness_entries',source_ref:'2026-12-06',event_on:'2026-12-06',category:'Wellness',label:'Sleep',value:7,unit:'hours'},
+  {source_table:'bio_observations',source_ref:'synthetic-bio',event_on:fixtureToday,category:'BIO',label:'Glucose',value:92,unit:'mg/dL'},
+  {source_table:'fuel_entries',source_ref:'synthetic-fuel',event_on:fixtureToday,category:'FUEL',label:'Logged energy',value:500,unit:'kcal'},
+  {source_table:'intake_assessments',source_ref:'synthetic-intake',event_on:fixtureToday,category:'Assessment',label:'Structured intake'},
+  {source_table:'optimization_assessments',source_ref:'synthetic-optimization',event_on:fixtureToday,category:'Assessment',label:'Optimization profile'},
+  {source_table:'vector_goals',source_ref:'synthetic-goal',event_on:fixtureToday,category:'VECTOR',label:'Synthetic goal'},
+
 ];
 const coreRow={client_id:clientId,display_name:'Synthetic Client',assessment_due:'2026-12-01',
   symptom_reports:1,weekly_checkins:1,unread_messages:1,lab_reports:0,pending_actions:1,goal_milestones:1,
@@ -81,6 +89,8 @@ async function session(staff) {
     effective_at:'2026-01-01T00:00:00Z',document_sha256:'a'.repeat(64),accepted_at:null};
   const page = await context.newPage();
   let adultConfirmed=false;
+  let betaActive=true;
+  const betaAccess=[];
   let feedbackReport=null;
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => consoleErrors.push(error.message));
@@ -163,7 +173,19 @@ async function session(staff) {
     if (path === '/rest/v1/rpc/beta_feedback_inbox') return reply([]);
     if (path === '/rest/v1/rpc/beta_admin_workspace') {
       assert(staff);
-      return reply({release_enabled:false,invites:[],clients:[],flags:[],selected:[],usage:{},audit:[]});
+      const clients=rc?[{id:clientId,display_name:'Synthetic Beta Client',classification:'private_beta',active:betaActive,
+        beta_eligible:true,accepted_required:8,adult_confirmed:true,active_days:1,outstanding_actions:0}]:[];
+      return reply({release_enabled:false,invites:[],clients,flags:[],selected:[],usage:{},audit:[]});
+    }
+    if (path === '/rest/v1/rpc/beta_access_history') return reply(betaAccess);
+    if (path === '/rest/v1/rpc/manage_beta_access') {
+      const change=req.postDataJSON();
+      assert(staff&&billingSandbox);
+      assert.equal(change.target,clientId);
+      betaActive=change.action_value==='reactivate';
+      betaAccess.unshift({id:betaAccess.length+1,client_id:clientId,actor_id:consultantId,
+        action:change.action_value,reason:change.reason_value,recorded_at:priorityAt});
+      return reply(null);
     }
     if (path === '/rest/v1/rpc/beta_submit_feedback') {
       const body=req.postDataJSON();
@@ -194,7 +216,12 @@ async function session(staff) {
     if (path==='/rest/v1/rpc/core_portfolio') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[coreRow]:[]);
     if (path==='/rest/v1/rpc/guide_authorized') return reply(Boolean(staff&&req.postDataJSON().target===clientId&&rows.guide_consents?.[0]?.core_enabled));
     if (path==='/rest/v1/rpc/core_case_access') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?[{client_id:clientId}]:[]);
-    if (path==='/rest/v1/rpc/core_timeline') return reply(staff&&rows.guide_consents?.[0]?.core_enabled?coreTimeline:[]);
+    if (path==='/rest/v1/rpc/core_timeline') {
+      if(!staff||!rows.guide_consents?.[0]?.core_enabled)return reply([]);
+      const tables=url.searchParams.get('source_table')?.slice(4,-1).split(',');
+      const since=req.postDataJSON()?.since;
+      return reply(coreTimeline.filter(row=>(!tables||tables.includes(row.source_table))&&(!since||row.event_on>=since)));
+    }
     if (path==='/rest/v1/rpc/core_decide_item') {
       assert(staff&&rows.guide_consents?.[0]?.core_enabled);
       const data=req.postDataJSON();
@@ -328,7 +355,7 @@ async function session(staff) {
 
   const response = await page.goto(origin+(staff?'/coach':'/client'));
   assert.equal(response.status(), 200);
-  await page.getByText('DEVELOPMENT PORTAL · '+expectedVersion).waitFor();
+  await page.getByText((rc?'PRIVATE BETA CANDIDATE · ':'DEVELOPMENT PORTAL · ')+expectedVersion).waitFor();
   await page.getByLabel('Email', { exact: true }).fill('synthetic@example.test');
   await page.getByLabel('Password', { exact: true }).fill('SyntheticTest123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -368,9 +395,25 @@ async function session(staff) {
     await feedback.getByRole('button',{name:'Withdraw screenshot access'}).waitFor({state:'detached'});
   }
   if (billingSandbox) {
-    if(staff)await page.getByRole('navigation',{name:'Coach navigation'}).getByRole('link',{name:'Beta operations'}).click();
+    if(staff)await page.getByRole('navigation',{name:'Coach navigation'}).getByRole('link',{name:rc?'Beta Management':'Beta operations'}).click();
     await page.getByRole('heading',{name:staff?'Business operations sandbox':'Membership sandbox'}).waitFor();
     await page.getByText(staff?'Active memberships · 1':'Membership state · cancel scheduled').waitFor();
+    if(staff&&rc){
+      const management=page.getByRole('region',{name:'Beta management'});
+      await management.getByText('Participants, agreements and engagement').click();
+      await management.getByRole('button',{name:'Suspend access'}).click();
+      await management.getByRole('button',{name:'Reactivate access'}).click();
+      await management.getByRole('button',{name:'Suspend access'}).waitFor();
+      await management.getByText('Access history').click();
+      assert.deepEqual(betaAccess.map(event=>event.action),['reactivate','suspend']);
+      const directory=process.env.AXIOM_SCREENSHOTS;
+      if(directory){
+        mkdirSync(directory,{recursive:true});
+        await page.setViewportSize({width:1440,height:1000});
+        await management.screenshot({path:join(directory,'beta-management.png'),animations:'disabled'});
+        await page.setViewportSize({width:390,height:844});
+      }
+    }
   }
   return { page, context };
 }
@@ -379,7 +422,19 @@ const client = await session(false);
 const page = client.page;
 async function open(name) {
   console.log(`Checking ${name}`);
-  await page.getByRole('navigation', { name: 'Client intelligence' }).getByRole('button', { name, exact: true }).click();
+  const nav=page.getByRole('navigation',{name:'Client intelligence'});
+  const panel=nav.getByRole('button',{name,exact:true});
+  if(rc&&!(await panel.count())){
+    const group=({
+      Overview:'Today',Messages:'Today',Profile:'Profile',Intake:'Profile',
+      Optimization:'Progress',VECTOR:'Progress',BIO:'Progress',GUIDE:'GUIDE',
+      PROTOCOL:'Track',Measurements:'Track','Private photos':'Track','Daily wellness':'Track',
+      'Weekly check-ins':'Track',FUEL:'Track',
+    })[name];
+    assert(group,`No client section for ${name}`);
+    await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:group,exact:true}).click();
+  }
+  await panel.click();
 }
 const fill = (label, value) => page.getByLabel(label, { exact: true }).fill(value);
 const button = name => page.getByRole('button', { name, exact: true }).click();
@@ -468,13 +523,19 @@ try {
 
   const consultant = await session(true);
   const staff = consultant.page;
+  if(rc){
+    const manifest=await page.request.get((local||origin)+'/client/manifest.webmanifest');
+    assert.equal(manifest.ok(),true);
+    assert.equal((await manifest.json()).start_url,'/client');
+    assert.equal(await page.evaluate(async()=>Boolean(navigator.serviceWorker&&await navigator.serviceWorker.getRegistration())),false);
+  }
   const coach = staff.getByRole('navigation',{name:'Coach navigation'});
   assert.equal(await staff.getByRole('heading',{name:'AXIOM//CORE command center'}).count(),0);
   const screenshotDirectory=process.env.AXIOM_SCREENSHOTS;
   if(screenshotDirectory){
     mkdirSync(screenshotDirectory,{recursive:true});
-    await coach.getByRole('link',{name:'Overview',exact:true}).click();
-    await coach.getByRole('link',{name:'Overview',exact:true}).and(staff.locator('[aria-current]')).waitFor();
+    await coach.getByRole('link',{name:rc?'Command Center':'Overview',exact:true}).click();
+    await coach.getByRole('link',{name:rc?'Command Center':'Overview',exact:true}).and(staff.locator('[aria-current]')).waitFor();
     for(const [layout,viewport] of Object.entries({desktop:{width:1440,height:1000},mobile:{width:390,height:844}})){
       for(const [name,portalPage] of [['coach',staff],['client',page]]){
         await portalPage.setViewportSize(viewport);
@@ -483,7 +544,7 @@ try {
       }
     }
   }
-  await coach.getByRole('link',{name:'Review queues'}).click();
+  await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
   await staff.getByText('No new activity to review.').waitFor();
   await coach.getByRole('link',{name:'Clients',exact:true}).click();
   await staff.getByRole('button', { name: 'Open client dashboard' }).click();
@@ -504,7 +565,7 @@ try {
   await page.getByText('Synthetic next step').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
-  await coach.getByRole('link',{name:'Review queues'}).click();
+  await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
   await staff.getByRole('button', { name: 'View check-ins (1)' }).click();
   await staff.getByRole('heading', { name: 'Weekly check-ins' }).waitFor();
   await staff.getByText('Synthetic next step').waitFor();
@@ -735,7 +796,7 @@ try {
   await page.getByText('Assistant usage limit reached. Try again later.').waitFor();
 
   guideAtLimit=false;
-  await coach.getByRole('link',{name:'CORE intelligence'}).click();
+  await coach.getByRole('link',{name:rc?'CORE Intelligence':'CORE intelligence'}).click();
   assert.equal(await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).count(),0);
   await button('Allow CORE context consent');
   await page.getByText('Consent saved.').waitFor();
@@ -760,9 +821,25 @@ try {
     await staff.getByRole('button',{name:'Prepare printable progress report'}).click();
     const report=staff.getByRole('dialog',{name:'Coaching progress report'});
     await report.getByText('Authorized timeline records').waitFor();
-    const pdf=await staff.pdf();
+    const pdf=await staff.pdf(screenshotDirectory?{path:join(screenshotDirectory,'comprehensive-report.pdf')}:{});
     assert.equal(pdf.subarray(0,4).toString(),'%PDF');
     await report.getByRole('button',{name:'Close report'}).click();
+    if(rc){
+      const templates=staff.getByLabel('Report template');
+      assert.equal(await templates.locator('option').count(),8);
+      const directory=process.env.AXIOM_SCREENSHOTS;
+      for(const [value,title] of [
+        ['intake','Initial client assessment'],['baseline','Baseline optimization profile'],['weekly','Weekly progress summary'],
+        ['monthly','Monthly progress report'],['bio','Biological trend report'],['fuel','Nutrition adherence report'],['goals','Goal progress report'],
+      ]){
+        await templates.selectOption(value);
+        await staff.getByRole('button',{name:'Prepare printable progress report'}).click();
+        const sample=staff.getByRole('dialog',{name:title});
+        await sample.getByRole('row').nth(1).waitFor();
+        if(directory)await staff.pdf({path:join(directory,value+'-report.pdf'),format:'A4'});
+        await sample.getByRole('button',{name:'Close report'}).click();
+      }
+    }
   }
   await staff.getByLabel('Case item type',{exact:true}).selectOption('recommendation');
   await staff.getByLabel('Case title',{exact:true}).fill('Synthetic CORE education');

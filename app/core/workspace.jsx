@@ -4,6 +4,7 @@ import {db,unwrap} from '../supabase';
 import {Feedback,RecordState,useRows,useSave} from '../intelligence/records';
 import {localDate} from '../intelligence/model.mjs';
 import {compareBaselines,compareWindows,coreIntent,coreTopics,dateShift,guidance,panelsForSource,portfolioOrder,priorityReasons} from './model.mjs';
+import {reportTemplates} from './reports.mjs';
 import {catalogs,topics} from './research.mjs';
 
 async function sessionHeader() {
@@ -84,6 +85,7 @@ function ScopedCoreWorkspace({clientId,staffId,openClient,initialView}) {
 function CaseWorkspace({clientId,staffId,openClient,initialView}) {
   const [panel,setPanel]=useState(initialView);
   const [report,setReport]=useState(null);
+  const [reportType,setReportType]=useState('comprehensive');
   const cases=useRows(()=>db.from('core_case_items').select('*,core_decisions(id,decision,rationale,created_at)')
     .eq('client_id',clientId).eq('consultant_id',staffId).order('created_at',{ascending:false}),`core-case:${clientId}`,{keepPrevious:true});
   const session=useSave();
@@ -96,13 +98,17 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
     timeline.refresh();
   }
 
-  async function freshReport() {
+  async function freshReport(type) {
+    const template=type?reportTemplates[type]:null;
+    const since=template?dateShift(today,1-template.days):end;
     const allowed=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
     if(allowed.error||allowed.data!==true)throw new Error('CORE access unavailable.');
-    const fresh=unwrap(await db.rpc('core_timeline',{target:clientId,since:end,through:today}).limit(301));
+    let query=db.rpc('core_timeline',{target:clientId,since,through:today});
+    if(template)query=query.in('source_table',template.sources);
+    const fresh=unwrap(await query.limit(301));
     const confirmation=await db.rpc('guide_authorized',{target:clientId,service_name:'core'});
     if(confirmation.error||confirmation.data!==true)throw new Error('CORE access changed.');
-    return {format:'AXIOM authorized client summary v1',clientId,from:end,through:today,
+    return {format:'AXIOM authorized client summary v1',clientId,from:since,through:today,title:template?.label,
       exportedAt:new Date().toISOString(),truncated:fresh.length>300,
       limitations:'Authorized records only. Dates show observed timing and cannot establish causation.',records:fresh.slice(0,300)};
   }
@@ -118,7 +124,7 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
   function printProgress() {
     setReport(null);
     void session.save(async()=>{
-      const payload=await freshReport();
+      const payload=await freshReport(reportType);
       setReport(payload);
     },'Report prepared.');
   }
@@ -130,6 +136,9 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
     </nav>
     {panel==='case'&&<>
       <button disabled={session.busy} onClick={exportReport}>Export 90-day record summary</button>
+      <label>Report template<select value={reportType} onChange={event=>setReportType(event.target.value)}>
+        {Object.entries(reportTemplates).map(([key,template])=><option key={key} value={key}>{template.label}</option>)}
+      </select></label>
       <button disabled={session.busy} onClick={printProgress}>Prepare printable progress report</button>
       <Feedback status={session.status} />
       <CaseFile cases={cases} addItem={addItem} refresh={()=>{cases.refresh();timeline.refresh();}} />
@@ -142,21 +151,22 @@ function CaseWorkspace({clientId,staffId,openClient,initialView}) {
         <button onClick={()=>setReport(null)}>Close report</button>
         <button disabled={session.busy} onClick={()=>void session.save(async()=>{
           setReport(null);
-          const latest=await freshReport();
+          const latest=await freshReport(reportType);
           setReport(latest);
           requestAnimationFrame(()=>requestAnimationFrame(()=>window.print()));
         },'Report prepared for printing.')}>Print or save PDF</button>
       </div>
       <p className="report-brand">AXIOM//ONE</p>
-      <h1 id="report-title">Coaching progress report</h1>
+      <h1 id="report-title">{report.title}</h1>
       <p>{report.from} through {report.through} · Prepared {report.exportedAt.slice(0,10)}</p>
-      <p>Nonmedical coaching observations. {report.limitations}</p>
+      <p>Nonmedical coaching observations. {report.limitations} Review this report before sharing. Discuss laboratory interpretation and treatment decisions with a licensed healthcare professional.</p>
       {report.truncated&&<p>Showing the first 300 authorized records in this period.</p>}
       <table><caption>Authorized timeline records</caption>
-        <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Observation</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Record</th><th scope="col">Observation</th><th scope="col">Source</th></tr></thead>
         <tbody>{report.records.map((record,index)=><tr key={index}>
           <td>{record.event_on}</td><td>{record.category} · {record.label}</td>
-          <td>{[record.value,record.unit].filter(value=>value!=null).join(' ')}</td>
+          <td>{[record.value,record.unit].filter(value=>value!=null).join(' ')}{record.details&&<p>{record.details}</p>}</td>
+          <td>{record.source_table}</td>
         </tr>)}</tbody>
       </table>
       {!report.records.length&&<p>No authorized records in this period.</p>}

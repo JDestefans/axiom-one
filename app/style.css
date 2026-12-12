@@ -100,3 +100,8 @@ button { min-height: 44px; }
   .axiom-print-sheet :is(th,td) { border-color:#888; }
   .report-brand { color:#006b5d; }
 }
+
+.client-primary { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); border-bottom:1px solid var(--border); gap:0.25rem; margin-block:1rem 0.5rem; }
+.client-primary button { background:transparent; padding-inline:0.35rem; color:var(--text); font-size:0.88rem; border-radius:0.5rem 0.5rem 0 0; border-bottom:2px solid transparent; }
+.client-primary button[aria-pressed="true"] { background:var(--selected-surface); border-color:var(--accent); color:var(--accent); }
+.daily-shortcuts { margin-block:0.6rem 1rem; }

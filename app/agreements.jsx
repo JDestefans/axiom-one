@@ -81,7 +81,7 @@ export default function AgreementGate({children, profileTools, activation=false,
       {pending.map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
     </section>}
     {!pending.length && !betaBlocked && children}
-    {!activation && <section aria-label="Profile settings">
+    {!activation && <section id="profile-settings" aria-label="Profile settings">
       <h2>Profile settings</h2>
       {entry&&<p>Account classification · {accountClasses[entry.classification]}</p>}
       <h3>Agreements and downloads</h3>

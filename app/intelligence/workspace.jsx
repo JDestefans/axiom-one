@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { clientSections, sectionForPanel } from './navigation.mjs';
+import { localDate } from './model.mjs';
+import { ConsultantGuidance } from '../core/workspace';
 import { db, unwrap } from '../supabase';
 import Messages from './messages';
 import BioWorkspace from '../bio/workspace';
@@ -15,7 +18,18 @@ const panels = [
   ['weekly', 'Weekly check-ins'], ['messages', 'Messages'], ['bio', 'BIO'], ['fuel', 'FUEL'], ['guide', 'GUIDE'],
 ];
 
-function Summary({ clientId, showMessages }) {
+function DailyNutrition({clientId}) {
+  const day=localDate();
+  const nutrition=useRows(()=>db.rpc('fuel_daily_totals',{target:clientId,since:day,through:day}),
+    `summary-nutrition:${clientId}:${day}`);
+  const totals=nutrition.rows[0];
+  return <article><h4>Food and hydration today</h4>
+    {totals?<p>{totals.kcal} kcal logged · {totals.protein_g} g protein · {totals.water_ml} mL water</p>:
+      <RecordState state={nutrition} empty="No food or hydration logged today."/>}
+  </article>;
+}
+
+function Summary({ clientId, staff, openPanel }) {
   const active = useRows(() => db.from('vector_goals').select('id,title,status')
     .eq('client_id', clientId).in('status', ['active', 'proposed']).order('created_at', { ascending: false }),
   `active:${clientId}`);
@@ -28,7 +42,9 @@ function Summary({ clientId, showMessages }) {
 
   return (
     <section>
-      <h3>Client dashboard</h3>
+      <h3>{staff?'Client dashboard':'Today’s priorities'}</h3>
+      {!staff&&<div className="actions daily-shortcuts"><button onClick={()=>openPanel('wellness')}>Log wellness</button><button onClick={()=>openPanel('fuel')}>Log food or hydration</button><button onClick={()=>openPanel('weekly')}>Open weekly check-in</button></div>}
+      {!staff&&<DailyNutrition clientId={clientId}/>}
       <div className="intelligence-grid">
         <article><h4>VECTOR goals</h4>
           {active.rows.slice(0, 3).map(goal => <p key={goal.id}>{goal.title} · {goal.status}</p>)}
@@ -44,7 +60,8 @@ function Summary({ clientId, showMessages }) {
             : <RecordState state={weekly} />}
         </article>
       </div>
-      <button onClick={showMessages}>Open messages</button>
+      <button onClick={()=>openPanel('messages')}>Open messages</button>
+      {!staff&&<ConsultantGuidance clientId={clientId}/>}
     </section>
   );
 }
@@ -52,6 +69,7 @@ function Summary({ clientId, showMessages }) {
 export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient }) {
   const [panel, setPanel] = useState(initialPanel.startsWith('core-') ? 'core' : initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
   const staff = Boolean(staffId);
+  const group = sectionForPanel(panel);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
   const { busy, save, status } = useSave();
@@ -82,12 +100,18 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
 
   return (
     <div className="intelligence-workspace">
+      {!staff&&<nav aria-label="Client sections" className="client-primary">
+        {clientSections.map(item=><button key={item.key} type="button" aria-pressed={item.key===group.key}
+          onClick={()=>setPanel(item.panels[0])}>{item.label}</button>)}
+      </nav>}
       <nav aria-label="Client intelligence" className="intelligence-nav">
-        {(staff?[...panels,['core','CORE']]:panels).filter(([key]) => key !== 'photos' || !staff).map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={key === panel} onClick={() => setPanel(key)}>{label}</button>
-        ))}
+        {(staff?[...panels,['core','CORE']]:panels.filter(([key])=>group.panels.includes(key)))
+          .filter(([key])=>key!=='photos'||!staff).map(([key,label])=>(
+            <button key={key} type="button" aria-pressed={key===panel} onClick={()=>setPanel(key)}>{label}</button>
+          ))}
       </nav>
-      {panel === 'overview' && <Summary clientId={clientId} showMessages={() => setPanel('messages')} />}
+      {!staff&&group.key==='profile'&&<a href="#profile-settings">Agreements and account downloads</a>}
+      {panel === 'overview' && <Summary {...{clientId,staff}} openPanel={setPanel} />}
       {panel === 'intake' && <Assessments clientId={clientId} staff={staff} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
@@ -117,7 +141,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
   );
 }
 
-export function ReviewQueue({ staffId, openClient }) {
+export function ReviewQueue({ staffId, openClient, compact=false }) {
   const state = useRows(() => db.rpc('client_review_priorities'), `review:${staffId}`, { revalidate: true });
   const { busy, save, status } = useSave();
 
@@ -125,9 +149,9 @@ export function ReviewQueue({ staffId, openClient }) {
     <section>
       <h2>Consultant review priorities</h2>
       <p>New side-effect reports appear first, followed by recent check-ins and client messages. This queue tracks activity and is not clinical triage.</p>
-      <button onClick={state.refresh}>Refresh priorities</button>
+      {!compact&&<button onClick={state.refresh}>Refresh priorities</button>}
       <Feedback status={status} />
-      {state.rows.map(row => (
+      {(compact?state.rows.slice(0,3):state.rows).map(row => (
         <article key={row.client_id}>
           <strong>{row.display_name}</strong>
           <p>Latest activity {new Date(row.latest_at).toLocaleString()}</p>
@@ -142,7 +166,7 @@ export function ReviewQueue({ staffId, openClient }) {
               View messages ({row.messages})
             </button>}
             <button onClick={() => openClient(row.client_id)}>Open client dashboard</button>
-            <button disabled={busy} onClick={() => {
+            {!compact&&<button disabled={busy} onClick={() => {
               const through = new Date(row.latest_at).toLocaleString();
               if (!window.confirm(`Mark all queued activity through ${through} reviewed? Newer activity stays in the queue.`)) return;
               void save(async () => {
@@ -164,7 +188,7 @@ export function ReviewQueue({ staffId, openClient }) {
                   .match(key).lt('reviewed_through', row.latest_at));
                 state.refresh();
               }, 'Marked reviewed.');
-            }}>Mark reviewed</button>
+            }}>Mark reviewed</button>}
           </div>
         </article>
       ))}
