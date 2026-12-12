@@ -46,6 +46,21 @@ const coreRow={client_id:clientId,display_name:'Synthetic Client',assessment_due
   symptom_reports:1,weekly_checkins:1,unread_messages:1,lab_reports:0,pending_actions:1,goal_milestones:1,
   nutrition_complete:2,nutrition_in_target:1,last_activity:'2026-12-08'};
 
+async function captureAcceptance(page,name,locator){
+  const directory=process.env.AXIOM_SCREENSHOTS;
+  if(!directory)return;
+  const original=page.viewportSize();
+  mkdirSync(directory,{recursive:true});
+  try{
+    for(const [layout,viewport] of Object.entries({desktop:{width:1440,height:1000},mobile:{width:390,height:844}})){
+      await page.setViewportSize(viewport);
+      if(locator)await locator.scrollIntoViewIfNeeded();
+      else await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:join(directory,name+'-'+layout+'.png'),animations:'disabled'});
+    }
+  }finally{ if(original)await page.setViewportSize(original); }
+}
+
 function syntheticPDF() {
   const stream = 'BT /F1 14 Tf 35 100 Td (Glucose 101 mg/dL) Tj ET';
   const objects = [
@@ -365,12 +380,14 @@ async function session(staff) {
     await enrollment.getByRole('button',{name:'Confirm adult eligibility'}).click();
     const gate=page.getByRole('region',{name:'Required agreements'});
     await gate.getByText('Synthetic coaching consent', {exact:false}).click();
+    await captureAcceptance(page,'legal-agreements',gate);
     assert.equal(await page.getByRole('heading',{name:'Welcome, Synthetic Client'}).count(),0);
     assert.equal(await gate.getByRole('button',{name:'Accept this agreement'}).isDisabled(),true);
     await gate.getByRole('checkbox').check();
     await gate.getByRole('button',{name:'Accept this agreement'}).click();
     const settings=page.getByRole('region',{name:'Profile settings'});
     await settings.getByText('Synthetic coaching consent',{exact:false}).click();
+    await captureAcceptance(page,'privacy-settings',settings);
     const [receipt]=await Promise.all([
       page.waitForEvent('download'),
       settings.getByRole('button',{name:'Download accepted agreement'}).click(),
@@ -406,13 +423,7 @@ async function session(staff) {
       await management.getByRole('button',{name:'Suspend access'}).waitFor();
       await management.getByText('Access history').click();
       assert.deepEqual(betaAccess.map(event=>event.action),['reactivate','suspend']);
-      const directory=process.env.AXIOM_SCREENSHOTS;
-      if(directory){
-        mkdirSync(directory,{recursive:true});
-        await page.setViewportSize({width:1440,height:1000});
-        await management.screenshot({path:join(directory,'beta-management.png'),animations:'disabled'});
-        await page.setViewportSize({width:390,height:844});
-      }
+      await captureAcceptance(page,'beta-administration',management);
     }
   }
   return { page, context };
@@ -474,6 +485,7 @@ try {
   await page.getByText('Self-rating average 3.0 / 5').waitFor();
 
   await open('VECTOR');
+  await captureAcceptance(page,'client-progress',page.getByRole('navigation',{name:'Client intelligence'}));
   await fill('Goal', 'Synthetic goal');
   await fill('How will you measure success?', 'Synthetic metric');
   await save();
@@ -547,6 +559,7 @@ try {
   await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
   await staff.getByText('No new activity to review.').waitFor();
   await coach.getByRole('link',{name:'Clients',exact:true}).click();
+  await captureAcceptance(staff,'client-directory',staff.getByLabel('Search clients'));
   await staff.getByRole('button', { name: 'Open client dashboard' }).click();
   await staff.getByText('This client has not shared their client intelligence records.').waitFor();
   assert.equal(await staff.getByText('Synthetic next step').count(), 0);
@@ -555,6 +568,7 @@ try {
   await page.getByText('Client intelligence sharing allowed.').waitFor();
   await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
   await staff.getByText('Synthetic next step').waitFor();
+  await captureAcceptance(staff,'individual-client',staff.getByRole('heading',{name:'Synthetic Client · Client dashboard'}));
 
   await open('Messages');
   await fill('Message', 'Synthetic thread message');
@@ -563,6 +577,7 @@ try {
 
   await open('Overview');
   await page.getByText('Synthetic next step').waitFor();
+  await captureAcceptance(page,'client-today',page.getByRole('heading',{name:'Today’s priorities'}));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
@@ -611,6 +626,7 @@ try {
 
   await open('BIO');
   await page.getByRole('heading', { name: 'Biological intelligence dashboard' }).waitFor();
+  await captureAcceptance(page,'bio',page.getByRole('heading',{name:'Biological intelligence dashboard'}));
   await page.getByRole('button', { name: 'Add or import results' }).click();
   await page.getByLabel('Original file').setInputFiles({
     name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: syntheticPDF(),
@@ -695,6 +711,7 @@ try {
 
   await open('FUEL');
   await page.getByRole('heading',{ name:'Food, meals and hydration' }).waitFor();
+  await captureAcceptance(page,'fuel',page.getByRole('heading',{name:'Food, meals and hydration'}));
   await fill('Food or drink name','Synthetic lunch');
   await fill('Calories','500');
   await fill('Protein (g)','40');
@@ -757,6 +774,7 @@ try {
   await staff.getByText('This client has not shared their FUEL records.').waitFor();
 
   await open('GUIDE');
+  await captureAcceptance(page,'guide',page.getByRole('navigation',{name:'Client sections'}));
   await page.getByText('Assistant online · synthetic provider').waitFor();
   assert.equal(await page.getByRole('button',{name:'New conversation'}).isEnabled(),false);
   await page.getByText('Privacy and assistant consent',{exact:true}).click();
@@ -808,6 +826,7 @@ try {
   await staff.getByText('CORE response ready.').waitFor();
   await staff.getByRole('button',{name:'Open case for Synthetic Client'}).click();
   await staff.getByRole('heading',{name:'AXIOM//CORE case workspace'}).waitFor();
+  await captureAcceptance(staff,'core',staff.getByRole('heading',{name:'AXIOM//CORE case workspace'}));
 
   const nav=staff.getByRole('navigation',{name:'CORE workspace'});
   await nav.getByRole('button',{name:'Client timeline'}).click();

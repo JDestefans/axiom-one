@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
-const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':'https://axiom-one-sable-nine.vercel.app','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'};
+import {portalOrigin} from '../_shared/portal-origin.ts';
+const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':portalOrigin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{headers});
@@ -16,7 +17,7 @@ Deno.serve(async req=>{
  const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
  const {data:claimed,error:claimError}=await admin.from('enrollment_requests').update({status:'sending',delivery_started_at:new Date().toISOString()}).eq('id',r.id).eq('consultant_id',user.id).eq('status','pending').select('id').maybeSingle();
  if(claimError||!claimed)return reply(409,{error:'Request unavailable or duplicate delivery'});
- const {data:inv,error:inviteError}=await admin.auth.admin.inviteUserByEmail(r.email,{redirectTo:'https://axiom-one-sable-nine.vercel.app'});
+ const {data:inv,error:inviteError}=await admin.auth.admin.inviteUserByEmail(r.email,{redirectTo:portalOrigin});
  if(inviteError||!inv.user){await admin.from('enrollment_requests').update({status:'delivery_review'}).eq('id',r.id).eq('status','sending');return reply(502,{error:'Delivery requires administrative review'});}
  const {error:saveError}=await admin.from('enrollment_requests').update({status:'sent',invited_user_id:inv.user.id,sent_at:new Date().toISOString()}).eq('id',r.id).eq('status','sending');
  if(saveError)return reply(502,{error:'Invitation issued; recording requires review'});

@@ -17,7 +17,7 @@ export async function chooseTemplate(config, service, topic, send = fetch) {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(6000),
       headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${config.secret}` },
       body:JSON.stringify({
-        model:config.model, max_completion_tokens:80,
+        model:config.model, store:false, max_completion_tokens:80,
         messages:[
           {role:'system',content:SYSTEM_PROMPTS[service]},
           {role:'user',content:JSON.stringify({allowed_topic:topic})},

@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.89.0';
-const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':'https://axiom-one-sable-nine.vercel.app','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+import {portalOrigin} from '../_shared/portal-origin.ts';
+const headers={'Content-Type':'application/json','Access-Control-Allow-Origin':portalOrigin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
 const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers});
 Deno.serve(async req=>{if(req.method==='OPTIONS')return new Response(null,{headers});if(req.method!=='POST')return reply(405,{error:'Method not allowed'});try{
 const token=req.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];if(!token)return reply(401,{error:'Authentication required'});

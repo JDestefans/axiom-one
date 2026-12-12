@@ -1,3 +1,7 @@
+import {verifyBetaConfiguration} from './shared/beta-configuration.mjs';
+
+verifyBetaConfiguration(process.env);
+
 const securityHeaders = [
   { key:'X-Content-Type-Options', value:'nosniff' },
   { key:'Referrer-Policy', value:'strict-origin-when-cross-origin' },
