@@ -60,9 +60,9 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
   const window = history.rows[0];
   const from = panel === 'baseline' && window ? window.starts_on : earlier(day,27);
   const through = panel === 'baseline' && window && window.ends_on < day ? window.ends_on : day;
-  const wellness = useRows(() => panel === 'baseline'
-    ? db.from('wellness_entries').select('recorded_on,sleep_hours,energy').eq('client_id',clientId).gte('recorded_on',from).lte('recorded_on',through)
-    : Promise.resolve({data:[]}), `apex-wellness:${clientId}:${from}:${day}:${panel}`);
+  const wellness = useRows(() => db.from('wellness_entries').select('recorded_on,sleep_hours,energy')
+    .eq('client_id',clientId).gte('recorded_on',panel === 'baseline' ? from : day).lte('recorded_on',through),
+    `apex-wellness:${clientId}:${from}:${day}:${panel}`);
   const staff = Boolean(staffId);
   const settings = useRows(() => db.from('fuel_settings').select('*').eq('client_id',clientId), `fuel-settings:${clientId}`, { keepPrevious: true });
   const totals = useRows(() => db.rpc('fuel_daily_totals',{ target:clientId,since:from,through }),
@@ -112,6 +112,9 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
             <CheckIn key={`checkin:${day}`} {...{clientId,day,staff}} checkin={checkins.rows.find(item=>item.logged_on===day)} refresh={renew} />}
         </>
       )}
+      {panel==='baseline' && [...incomplete,...(wellness.more ? [wellness] : [])].map((state,index) =>
+        <button key={index} onClick={state.loadMore}>Load more baseline records</button>)}
+      {panel==='baseline' && wellness.error && <RecordState state={wellness} />}
       {panel==='baseline' && <ApexBaseline {...{ clientId,staff,history,day }}
         estimate={estimateResult} ready={ready && !wellness.loading && !wellness.error && !wellness.more}
         records={{totals:totals.rows,checkins:checkins.rows,weights:weights.rows,wellness:wellness.rows}}
