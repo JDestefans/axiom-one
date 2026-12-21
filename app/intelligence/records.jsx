@@ -213,14 +213,64 @@ function ProtocolActivity(props) {
   );
 }
 
+function GuidedIntake({clientId,onSubmit}) {
+  const draft=useRows(()=>db.from('journey_intake_drafts').select('priorities,routines,barriers,support')
+    .eq('client_id',clientId), `intake-draft:${clientId}`);
+  const [local,setLocal]=useState(null);
+  const {busy,save,status}=useSave();
+  const answers=local ?? Object.fromEntries(Object.entries(draft.rows[0] ?? {}).filter(([,value])=>value!=null));
+  const step=nextIntakeStep(answers);
+  const answered=Object.keys(answers).length;
+  if(draft.loading && local===null) return <p role="status">Loading your saved answers…</p>;
+  function persist(next) {
+    if(draft.error) { setLocal(next); return; }
+    void save(async()=>{
+      const values=Object.fromEntries(intakeSteps.map(item=>[item.key,next[item.key] ?? null]));
+      const table=db.from('journey_intake_drafts');
+      if(draft.rows.length) unwrap(await table.update(values).eq('client_id',clientId).select('client_id').single());
+      else unwrap(await table.upsert({client_id:clientId,...values}));
+      setLocal(next);
+    },'Draft saved.');
+  }
+  return <div className="guided-intake">
+    <span className="journey-tag">DISCOVER · {step ? `QUESTION ${answered+1} OF ${intakeSteps.length}` : 'REVIEW'}</span>
+    <progress value={answered} max={intakeSteps.length} aria-label="Intake progress" />
+    {draft.error && <p role="status">Draft saving is unavailable. Keep this page open until you submit.</p>}
+    {step ? <form key={step.key} onSubmit={event=>{
+      event.preventDefault();
+      const value=String(new FormData(event.currentTarget).get('response')).trim();
+      if(value||!step.required) persist({...answers,[step.key]:value});
+    }}>
+      <label>{step.label}<textarea name="response" rows={4} maxLength={2000} required={step.required}/></label>
+      <div className="actions">
+        <button disabled={busy}>Continue</button>
+        {answered>0 && <button type="button" disabled={busy} onClick={()=>{
+          const next={...answers};
+          delete next[intakeSteps[answered-1].key];
+          persist(next);
+        }}>Previous question</button>}
+      </div>
+    </form> : <>
+      <RecordValues fields={intakeSteps} row={answers}/>
+      <div className="actions">
+        <button disabled={busy} onClick={()=>void save(async()=>{
+          await onSubmit(answers);
+          setLocal({});
+          if(!draft.error) await db.from('journey_intake_drafts').delete().eq('client_id',clientId);
+        },'Intake submitted. Open Journey to see the next step.')}>Submit intake</button>
+        <button disabled={busy} onClick={()=>persist({})}>Restart intake</button>
+      </div>
+    </>}
+    <Feedback status={status}/>
+  </div>;
+}
+
 export function Assessments({ clientId, staff, optimization = false }) {
   const table = optimization ? 'optimization_assessments' : 'intake_assessments';
   const columns = optimization ? 'id,submitted_at,ratings' : 'id,submitted_at,priorities,routines,barriers,support';
   const state = useRows(() => db.from(table).select(columns).eq('client_id', clientId)
     .order('submitted_at', { ascending: false }), `${table}:${clientId}`);
-  const [answers, setAnswers] = useState({});
   const { busy, save, status } = useSave();
-  const step = nextIntakeStep(answers);
   const title = optimization ? 'AXIOM Optimization Profile' : 'Structured intake';
 
   return (
@@ -252,28 +302,10 @@ export function Assessments({ clientId, staff, optimization = false }) {
           ))}</div>
           <button disabled={busy}>Save optimization profile</button>
         </form>
-      ) : step ? (
-        <form key={step.key} onSubmit={event => {
-          event.preventDefault();
-          const value = String(new FormData(event.currentTarget).get('response')).trim();
-          if (value || !step.required) setAnswers(previous => ({ ...previous, [step.key]: value }));
-        }}>
-          <label>{step.label}<textarea name="response" rows={4} maxLength={2000} required={step.required} /></label>
-          <button>Continue</button>
-        </form>
-      ) : (
-        <>
-          <RecordValues fields={intakeSteps} row={answers} />
-          <div className="actions">
-            <button disabled={busy} onClick={() => void save(async () => {
-              unwrap(await db.from(table).insert({ client_id: clientId, ...answers }));
-              setAnswers({});
-              state.refresh();
-            })}>Submit intake</button>
-            <button disabled={busy} onClick={() => setAnswers({})}>Restart intake</button>
-          </div>
-        </>
-      ))}
+      ) : <GuidedIntake clientId={clientId} onSubmit={async answers=>{
+        unwrap(await db.from(table).insert({client_id:clientId,...answers}));
+        state.refresh();
+      }}/>)}
       <Feedback status={status} />
       {state.rows.map(row => (
         <article key={row.id}>

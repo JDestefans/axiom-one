@@ -1,6 +1,7 @@
 import { SCOPES } from './model.mjs';
 
 const definitions = {
+  journey: ['journey_transitions','id,phase,review_on,created_at','created_at','id'],
   profile: ['client_details','client_id,preferred_name,communication_preference,time_zone,priorities',null,'client_id'],
   intake: ['intake_assessments','id,version,submitted_at','submitted_at','id'],
   optimization: ['optimization_assessments','id,version,ratings,submitted_at','submitted_at','id'],
@@ -31,7 +32,8 @@ export async function loadGuideContext(db, clientId, service, topic) {
     let query = db.from(source).select(fields).eq('client_id',clientId);
     if (scope === 'sharedSummaries') query = query.eq('shared',true);
     if (order) query = query.order(order,{ascending:false});
-    const {data,error} = await query.limit(scope === 'profile' ? 1 : 4);
+    const {data,error} = await query.limit(['profile','journey'].includes(scope) ? 1 : 4);
+    if (scope === 'journey' && error?.code === 'PGRST205') return [scope,[]];
     if (error) throw new Error('A requested context source is unavailable.');
     return [scope,(data ?? []).map(row => ({
       source, id:String(row[id]), timestamp:order ? row[order] ?? null : null, authorization:'authorized_at_retrieval',
@@ -50,6 +52,7 @@ export async function loadGuideContext(db, clientId, service, topic) {
 
 function recordFact(scope,row) {
   switch(scope) {
+    case 'journey': return `Coach-recorded journey phase · ${row.phase}${row.review_on ? ` · review ${row.review_on}` : ''}`;
     case 'profile': return 'A client profile is available.';
     case 'intake': return `An intake assessment was submitted (${row.version}).`;
     case 'optimization': return `An optimization assessment contains ${row.ratings?.length ?? 0} self-ratings.`;

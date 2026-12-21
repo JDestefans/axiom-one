@@ -105,3 +105,51 @@ button { min-height: 44px; }
 .client-primary button { background:transparent; padding-inline:0.35rem; color:var(--text); font-size:0.88rem; border-radius:0.5rem 0.5rem 0 0; border-bottom:2px solid transparent; }
 .client-primary button[aria-pressed="true"] { background:var(--selected-surface); border-color:var(--accent); color:var(--accent); }
 .daily-shortcuts { margin-block:0.6rem 1rem; }
+
+/* Journey is the primary client workspace. Secondary tools reuse the portal tokens. */
+.client-journey .client-primary {
+  position: sticky; top: 0; z-index: 5; background: var(--background);
+  padding-block: .35rem; min-height: 52px; border-bottom-color: var(--border);
+}
+.client-journey .client-primary button { border-radius: 8px; font-weight: 720; }
+.client-journey .intelligence-nav { margin-block: .8rem 1.25rem; gap:.4rem; }
+.client-journey .intelligence-nav button {
+  background: transparent; color:var(--muted); padding-inline:.6rem; outline:none;
+}
+.client-journey .intelligence-nav button[aria-pressed="true"] { color:var(--accent); }
+.client-journey .intelligence-nav button:focus-visible { outline:2px solid var(--focus); }
+.journey-space { color:var(--text); }
+.journey-hero {
+  background: radial-gradient(ellipse at 85% -20%,var(--selected-surface),transparent 66%), var(--surface);
+  border: 1px solid var(--border); padding:clamp(1.2rem,5vw,3rem); border-radius:1.4rem;
+}
+.journey-hero h2 { margin:.6rem 0 .5rem; font-size:clamp(2rem,6vw,4.5rem); line-height:1; letter-spacing:-.055em; overflow-wrap:anywhere; }
+.journey-hero p { max-width:49ch; color:var(--muted); margin: .8rem 0 1.3rem; }
+.journey-tag { font-size:.76rem; font-weight:750; letter-spacing:.10em; color:var(--accent); }
+.journey-today { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); align-items:start; gap:clamp(1rem,3vw,2rem); }
+.journey-section { padding:1.1rem 0; border:0; border-top:1px solid var(--border); border-radius:0; background:transparent; }
+.journey-section h3 { font-size:1.35rem; margin:.4rem 0 .8rem; letter-spacing:-.025em; }
+.journey-aside .journey-section h3 { font-size:1.06rem; }
+.journey-actions,.journey-path { margin:0; padding:0; list-style:none; }
+.journey-actions li,.journey-path li { padding:1rem 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.journey-actions h4,.journey-actions p,.journey-path p { margin:.4rem 0; }
+.journey-actions .actions { margin-top:.65rem; }
+.journey-detail,.journey-path p { color:var(--muted); font-size:.92rem; }
+.journey-path li[aria-current="step"] { border-inline-start:3px solid var(--accent); padding-inline-start:.75rem; }
+.journey-nutrition { margin-block:.7rem; }
+.journey-nutrition div { display:flex; justify-content:space-between; gap:.65rem; padding:.4rem 0; }
+.journey-nutrition dd { margin:0; text-align:end; overflow-wrap:anywhere; }
+.journey-section button { background:var(--selected-surface); color:var(--text); }
+.journey-section form button { background:var(--accent); color:var(--accent-text); }
+textarea,select { color:var(--text); }
+@media(max-width:650px) {
+  .journey-today { grid-template-columns:minmax(0,1fr); gap:0; }
+  .client-journey .client-primary button { padding-inline:.1rem; font-size:.78rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .journey-space *, .client-journey * { scroll-behavior:auto; animation:none; transition:none; }
+}
+.guided-intake { max-width:44rem; margin-block:1.25rem; }
+.guided-intake progress { display:block; width:100%; height:.65rem; margin-top:.75rem; accent-color:var(--accent); }
+.guided-intake label { font-size:1.1rem; font-weight:650; }
+.journey-hero h1 { margin:.6rem 0 .5rem; font-size:clamp(2rem,6vw,4.5rem); line-height:1; letter-spacing:-.055em; }

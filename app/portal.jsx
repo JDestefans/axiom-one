@@ -251,6 +251,25 @@ function PortfolioSnapshot({staffId}) {
   </section>;
 }
 
+function JourneyQueue({clients,staffId,openClient}) {
+  const state=useRows(()=>db.from('journey_transitions').select('client_id,phase,review_on,id').order('id',{ascending:false}),
+    `journey-queue:${staffId}`,{revalidate:true});
+  const newest=new Map();
+  for(const row of state.rows) if(!newest.has(row.client_id)) newest.set(row.client_id,row);
+  return <section className="journey-section">
+    <h3>Client journeys</h3>
+    <p>Open a client’s journey to review their stage, schedule a review or assign an action.</p>
+    <ul className="journey-actions">{clients.map(client=>{
+      const journey=newest.get(client.id);
+      return <li key={client.id}><h4>{client.display_name}</h4>
+        <p className="journey-detail">{journey ? `${journey.phase.charAt(0).toUpperCase()}${journey.phase.slice(1)}${journey.review_on ? ` · Review ${journey.review_on}` : ''}` : 'Open journey for current status'}</p>
+        <button onClick={()=>openClient(client.id,'journey')}>Open journey for {client.display_name}</button></li>;
+    })}</ul>
+    {state.error && <RecordState state={state}/>}
+    {state.more && <button onClick={state.loadMore}>Load more journey decisions</button>}
+  </section>;
+}
+
 function StaffDashboard({ portal, busy, run, reload, notify, savePassword }) {
   const [section,setSection]=useState('overview');
   const [search,setSearch]=useState('');
@@ -283,6 +302,7 @@ function StaffDashboard({ portal, busy, run, reload, notify, savePassword }) {
           <article><small>Pending requests</small><h3>{requests.filter(request=>request.status==='pending').length}</h3></article>
           <article><small>Shared goals</small><h3>{goals.length}</h3></article>
         </div>
+        <JourneyQueue clients={clients} staffId={profile.id} openClient={openClient}/>
         <PortfolioSnapshot staffId={profile.id}/>
         <ReviewQueue staffId={profile.id} openClient={openClient} compact/>
         <div className="actions"><a href="#reviews">Open review queues</a><a href="#clients">Find a client</a></div>
@@ -391,7 +411,7 @@ export default function Portal({mode='home'}) {
 
   return (
     <main className={'portal portal-'+mode}>
-      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.9.0</small></div>
+      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.10.0</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
       </header>
@@ -426,7 +446,7 @@ export default function Portal({mode='home'}) {
             <AgreementGate {...{busy,run}} profileTools={<BetaFeedback {...{busy,run}}/>}><section>
               <h1>Welcome, {profile.display_name}</h1>
               <p className="portal-intro">Use your client workspace to track goals and share updates. Coaching is educational and nonmedical. Contact emergency services if you need immediate help.</p>
-              <IntelligenceWorkspace clientId={user.id} sharing={consent?.granted === true} />
+              <IntelligenceWorkspace clientId={user.id} displayName={profile.display_name} sharing={consent?.granted === true} />
               <h2>Sharing consent</h2>
               <p>Development only. Use test data. Sharing lets your assigned consultant view your profile and shared goals.</p>
               {consent && (

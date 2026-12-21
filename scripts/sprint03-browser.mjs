@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.9.0':'v0.8.5');
-const apex=expectedVersion==='v0.9.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.10.0':'v0.8.5');
+const journey=expectedVersion==='v0.10.0';
+const apex=journey || expectedVersion==='v0.9.0';
 const rc=apex || expectedVersion==='v0.8.6';
 const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
 const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -438,7 +439,12 @@ async function open(name) {
   const nav=page.getByRole('navigation',{name:'Client intelligence'});
   const panel=nav.getByRole('button',{name,exact:true});
   if(rc&&!(await panel.count())){
-    const group=({
+    const group=(journey ? {
+      Overview:'Today',Messages:'Coach',Profile:'Coach',Intake:'Journey',
+      Optimization:'Progress',VECTOR:'Progress',BIO:'Progress',GUIDE:'GUIDE',
+      PROTOCOL:'Journey',Measurements:'Progress','Private photos':'Progress','Daily wellness':'Journey',
+      'Weekly check-ins':'Journey',FUEL:'Journey',
+    } : {
       Overview:'Today',Messages:'Today',Profile:'Profile',Intake:'Profile',
       Optimization:'Progress',VECTOR:'Progress',BIO:'Progress',GUIDE:'GUIDE',
       PROTOCOL:'Track',Measurements:'Track','Private photos':'Track','Daily wellness':'Track',
@@ -476,7 +482,11 @@ try {
     await fill(prompt, 'Synthetic answer');
     await button('Continue');
   }
-  await save('Submit intake');
+  if(journey) {
+    await captureAcceptance(page,'guided-intake',page.getByRole('heading',{name:'Structured intake'}));
+    await button('Submit intake');
+    await page.getByText('Intake submitted. Open Journey to see the next step.').waitFor();
+  } else await save('Submit intake');
 
   await open('Optimization');
   const ratingFields = page.locator('section').filter({ has: page.getByRole('heading', { name: 'AXIOM Optimization Profile' }) })
@@ -566,6 +576,7 @@ try {
   await staff.getByText('This client has not shared their client intelligence records.').waitFor();
   assert.equal(await staff.getByText('Synthetic next step').count(), 0);
 
+  if(journey) await open('Profile');
   await button('Allow client intelligence sharing');
   await page.getByText('Client intelligence sharing allowed.').waitFor();
   await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -579,8 +590,25 @@ try {
 
   await open('Overview');
   await page.getByText('Synthetic next step').waitFor();
-  await captureAcceptance(page,'client-today',page.getByRole('heading',{name:'Today’s priorities'}));
+  await captureAcceptance(page,'client-today',page.getByRole('heading',{name:journey?'Today, Synthetic Client':'Today’s priorities'}));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if(journey) {
+    await button('View your journey');
+    await page.getByRole('heading',{name:'Your path'}).waitFor();
+    await captureAcceptance(page,'client-journey',page.getByRole('heading',{name:'Your path'}));
+    await staff.getByText('Assign an action',{exact:true}).click();
+    await staff.getByLabel('Action title').fill('Synthetic action for this week');
+    await staff.getByLabel('Why it matters').fill('Have a question ready for review');
+    await staff.getByLabel('Completion criteria').fill('Write one question');
+    await staff.getByRole('button',{name:'Assign action',exact:true}).click();
+    await staff.getByText('Coach action assigned.').waitFor();
+    await open('Overview');
+    const task=page.locator('li').filter({has:page.getByRole('heading',{name:'Synthetic action for this week'})});
+    await task.getByText('Action options').click();
+    await task.getByRole('button',{name:'Save action status'}).click();
+    await task.getByText('Your coach · Complete').waitFor();
+    await captureAcceptance(page,'journey-actions',task);
+  }
 
   await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
   await staff.getByRole('button', { name: 'View check-ins (1)' }).click();
@@ -599,6 +627,7 @@ try {
   await consultant.page.getByText('Saved.', { exact: true }).waitFor();
   await staff.getByRole('button', { name: 'Overview', exact: true }).click();
   await staff.getByText('Synthetic next step').waitFor();
+  if(journey) await open('Profile');
   await button('Revoke client intelligence sharing');
   await page.getByText('Client intelligence sharing revoked.').waitFor();
   await staff.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -905,6 +934,20 @@ try {
   assert.equal(await staff.getByRole('link',{name:'Continue to your portal'}).getAttribute('href'),'/coach');
 
   assert.deepEqual(consoleErrors, []);
+  if(journey && local) {
+    const demo=await browser.newPage({viewport:{width:390,height:844}});
+    await demo.goto(local+'/journey-demo');
+    for (const [index,name] of ['Avery','Morgan','Jordan','Riley','Casey','Drew','Sydney'].entries()) {
+      await demo.getByLabel('Fictional client').selectOption(String(index));
+      await demo.getByRole('heading',{name:`Today, ${name}`}).waitFor();
+      assert.equal(await demo.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await demo.getByLabel('Fictional client').selectOption('2');
+    await demo.getByText(/Day 4 of 14/).waitFor();
+    await demo.getByRole('checkbox',{name:'Log food and water'}).check();
+    await captureAcceptance(demo,'journey-demo-baseline');
+    await demo.close();
+  }
   console.log('Sprint 03, BIO, FUEL, GUIDE and CORE client and consultant browser flows passed.');
   await consultant.context.close();
 } finally {

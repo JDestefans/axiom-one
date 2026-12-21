@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { clientSections, sectionForPanel } from './navigation.mjs';
-import { localDate } from './model.mjs';
-import { ConsultantGuidance } from '../core/workspace';
+import JourneyWorkspace, { CoachJourney } from '../journey/workspace';
 import { db, unwrap } from '../supabase';
 import Messages from './messages';
 import BioWorkspace from '../bio/workspace';
@@ -12,24 +11,13 @@ import Photos from './photos';
 import { Assessments, Feedback, RecordState, Records, useRows, useSave } from './records';
 
 const panels = [
-  ['overview', 'Overview'], ['profile', 'Profile'], ['intake', 'Intake'],
+  ['overview', 'Overview'], ['journey', 'Your path'], ['relationship', 'Coaching'], ['profile', 'Profile'], ['intake', 'Intake'],
   ['optimization', 'Optimization'], ['vector', 'VECTOR'], ['protocol', 'PROTOCOL'],
   ['measurements', 'Measurements'], ['photos', 'Private photos'], ['wellness', 'Daily wellness'],
   ['weekly', 'Weekly check-ins'], ['messages', 'Messages'], ['bio', 'BIO'], ['fuel', 'FUEL'], ['guide', 'GUIDE'],
 ];
 
-function DailyNutrition({clientId}) {
-  const day=localDate();
-  const nutrition=useRows(()=>db.rpc('fuel_daily_totals',{target:clientId,since:day,through:day}),
-    `summary-nutrition:${clientId}:${day}`);
-  const totals=nutrition.rows[0];
-  return <article><h4>Food and hydration today</h4>
-    {totals?<p>{totals.kcal} kcal logged · {totals.protein_g} g protein · {totals.water_ml} mL water</p>:
-      <RecordState state={nutrition} empty="No food or hydration logged today."/>}
-  </article>;
-}
-
-function Summary({ clientId, staff, openPanel }) {
+function Summary({ clientId, openPanel }) {
   const active = useRows(() => db.from('vector_goals').select('id,title,status')
     .eq('client_id', clientId).in('status', ['active', 'proposed']).order('created_at', { ascending: false }),
   `active:${clientId}`);
@@ -42,9 +30,7 @@ function Summary({ clientId, staff, openPanel }) {
 
   return (
     <section>
-      <h3>{staff?'Client dashboard':'Today’s priorities'}</h3>
-      {!staff&&<div className="actions daily-shortcuts"><button onClick={()=>openPanel('wellness')}>Log wellness</button><button onClick={()=>openPanel('fuel')}>Log food or hydration</button><button onClick={()=>openPanel('weekly')}>Open weekly check-in</button></div>}
-      {!staff&&<DailyNutrition clientId={clientId}/>}
+      <h3>Client dashboard</h3>
       <div className="intelligence-grid">
         <article><h4>VECTOR goals</h4>
           {active.rows.slice(0, 3).map(goal => <p key={goal.id}>{goal.title} · {goal.status}</p>)}
@@ -61,14 +47,19 @@ function Summary({ clientId, staff, openPanel }) {
         </article>
       </div>
       <button onClick={()=>openPanel('messages')}>Open messages</button>
-      {!staff&&<ConsultantGuidance clientId={clientId}/>}
     </section>
   );
 }
 
-export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient }) {
+export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient, displayName }) {
+  const [fuelView,setFuelView]=useState(initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily');
   const [panel, setPanel] = useState(initialPanel.startsWith('core-') ? 'core' : initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
   const staff = Boolean(staffId);
+  function openPanel(next) {
+    if(next==='fuel') setFuelView('daily');
+    setPanel(next);
+  }
+  function openBaseline() { setFuelView('baseline'); setPanel('fuel'); }
   const group = sectionForPanel(panel);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
@@ -99,33 +90,36 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
   }
 
   return (
-    <div className="intelligence-workspace">
+    <div className={staff ? 'intelligence-workspace' : 'intelligence-workspace client-journey'}>
       {!staff&&<nav aria-label="Client sections" className="client-primary">
         {clientSections.map(item=><button key={item.key} type="button" aria-pressed={item.key===group.key}
-          onClick={()=>setPanel(item.panels[0])}>{item.label}</button>)}
+          onClick={()=>openPanel(item.panels[0])}>{item.label}</button>)}
       </nav>}
       <nav aria-label="Client intelligence" className="intelligence-nav">
-        {(staff?[...panels,['core','CORE']]:panels.filter(([key])=>group.panels.includes(key)))
+        {(staff?[...panels.filter(([key])=>!['relationship'].includes(key)),['core','CORE']]:panels.filter(([key])=>group.panels.includes(key)))
           .filter(([key])=>key!=='photos'||!staff).map(([key,label])=>(
-            <button key={key} type="button" aria-pressed={key===panel} onClick={()=>setPanel(key)}>{label}</button>
+            <button key={key} type="button" aria-pressed={key===panel} onClick={()=>openPanel(key)}>{label}</button>
           ))}
       </nav>
-      {!staff&&group.key==='profile'&&<a href="#profile-settings">Agreements and account downloads</a>}
-      {panel === 'overview' && <Summary {...{clientId,staff}} openPanel={setPanel} />}
+      {!staff&&panel==='profile'&&<a href="#profile-settings">Agreements and account downloads</a>}
+      {staff && panel === 'overview' && <><CoachJourney clientId={clientId} openPanel={openPanel} /><Summary clientId={clientId} openPanel={openPanel} /></>}
+      {staff && panel === 'journey' && <CoachJourney clientId={clientId} openPanel={openPanel} />}
+      {!staff && ['overview','journey','relationship'].includes(panel) &&
+        <JourneyWorkspace {...{clientId,displayName,panel,openPanel,openBaseline}} />}
       {panel === 'intake' && <Assessments clientId={clientId} staff={staff} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
       {panel === 'bio' && <BioWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
         initialView={initialPanel === 'bio-reports' ? 'reports' : 'overview'} />}
       {panel === 'fuel' && <FuelWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
-        initialView={initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily'} />}
+        key={fuelView} initialView={fuelView} />}
       {panel === 'core' && staff && <CoreWorkspace clientId={clientId} staffId={staffId} openClient={openClient}
         initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
       {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
-      {!['overview', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
+      {!['overview', 'journey', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
-      {!staff && (
+      {!staff && panel==='profile' && (
         <section>
           <h3>Client intelligence sharing</h3>
           <p>Your assigned consultant can see your client intelligence records and exchange messages with you when both sharing controls are enabled. Progress photos stay private.</p>

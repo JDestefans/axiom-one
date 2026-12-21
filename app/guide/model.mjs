@@ -51,10 +51,10 @@ export function requestTopic(request, mode) {
 }
 
 export const SCOPES = {
-  intake: ['profile','intake'], goals: ['goals'], daily: ['wellness'], weekly: ['goals','wellness','checkins','measurements'],
+  intake: ['profile','intake','journey'], goals: ['goals'], daily: ['wellness'], weekly: ['goals','wellness','checkins','measurements'],
   nutrition: ['nutritionPlans','nutritionCheckins'], biomarkers: ['biology','bioGuidance'], protocols: ['protocols','adherence'],
-  accountability: ['goals','wellness'], habits: ['goals'], questions: ['goals'], quality: ['profile','intake','optimization','wellness','measurements'],
-  case_summary: ['profile','intake','optimization','goals','wellness','nutritionPlans','bioGuidance','sharedSummaries'],
+  accountability: ['goals','wellness','journey'], habits: ['goals'], questions: ['goals'], quality: ['profile','intake','optimization','wellness','measurements'],
+  case_summary: ['profile','journey','intake','optimization','goals','wellness','nutritionPlans','bioGuidance','sharedSummaries'],
   portfolio: ['goals','wellness','checkins'], longitudinal: ['goals','wellness','measurements','optimization'],
   bio_trends: ['biology','bioGuidance'], nutrition_adherence: ['nutritionPlans','nutritionCheckins','nutrition'],
   intervention_outcomes: ['protocols','adherence','wellness'], research: [], review_queue: ['checkins','adherence'],

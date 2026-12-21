@@ -27,6 +27,12 @@ const collections = {
   guide_consents:['client_id','guide_enabled,core_enabled'],
 };
 
+const journeyCollections = {
+  journey_intake_drafts:['client_id','priorities,routines,barriers,support'],
+  journey_transitions:['id','phase,rationale,review_on,created_at'],
+  journey_assignments:['id','title,purpose,criteria,due_on,destination,priority,created_at'],
+  journey_action_events:['id','action_key,action_day,status,rescheduled_for,created_at'],
+};
 const pageSize = 200;
 
 async function activeClient(db, expectedId) {
@@ -47,12 +53,13 @@ export async function exportClientRecords(db, clientId) {
   const records = {};
   const limitedCollections = [];
   let size = 0;
-  for (const [table,[key,fields]] of Object.entries(collections)) {
+  for (const [table,[key,fields]] of Object.entries({...collections,...journeyCollections})) {
     const rows = [];
     for (let page=0;page<10;page++) {
       let query=db.from(table).select([...new Set([key,...fields.split(',')])].join(',')).eq('client_id',clientId);
       if (rows.length) query=query.gt(key,rows.at(-1)[key]);
       const result=await query.order(key).limit(pageSize);
+      if (page===0 && Object.hasOwn(journeyCollections,table) && result.error?.code==='PGRST205') break;
       if (result.error || !Array.isArray(result.data)) throw new Error('Unable to retrieve all requested record categories. Try again.');
       size+=JSON.stringify(result.data).length;
       if (size>8_000_000) throw new Error('This export is too large for your device. Request a full copy through support.');
