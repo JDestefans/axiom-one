@@ -604,6 +604,7 @@ try {
     await staff.getByText('Coach action assigned.').waitFor();
     await open('Overview');
     const task=page.locator('li').filter({has:page.getByRole('heading',{name:'Synthetic action for this week'})});
+    assert.ok(rows.journey_assignments?.some(row=>row.title==='Synthetic action for this week'));
     await task.getByText('Action options').click();
     await task.getByRole('button',{name:'Save action status'}).click();
     await task.getByText('Your coach · Complete').waitFor();

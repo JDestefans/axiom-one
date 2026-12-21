@@ -105,7 +105,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {staff && panel === 'overview' && <><CoachJourney clientId={clientId} openPanel={openPanel} /><Summary clientId={clientId} openPanel={openPanel} /></>}
       {staff && panel === 'journey' && <CoachJourney clientId={clientId} openPanel={openPanel} />}
       {!staff && ['overview','journey','relationship'].includes(panel) &&
-        <JourneyWorkspace {...{clientId,displayName,panel,openPanel,openBaseline}} />}
+        <JourneyWorkspace key={panel} {...{clientId,displayName,panel,openPanel,openBaseline}} />}
       {panel === 'intake' && <Assessments clientId={clientId} staff={staff} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
