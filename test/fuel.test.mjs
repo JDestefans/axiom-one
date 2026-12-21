@@ -22,7 +22,7 @@ test('planning holds and validation reject unsafe or incoherent proposals',()=>{
   assert.match(estimate({ ...base,goal_weight_kg:50 }).hold,/licensed/);
   assert.throws(()=>validatePlan({ ...estimate(base).plan,kcal:900 }),/kcal limit/);
   assert.throws(()=>validatePlan({ ...estimate(base).plan,carbs_g:100 }),/Match macronutrients/);
-  assert.equal(validatePlan(estimate(base).plan).protein_g,96);
+  assert.equal(validatePlan(estimate(base).plan).protein_g,176);
 });
 
 test('analysis needs complete overlapping data and holds for reported symptoms',()=>{

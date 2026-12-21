@@ -4,10 +4,12 @@ import { Feedback, RecordState, useRows, useSave } from '../intelligence/records
 import { localDate } from '../intelligence/model.mjs';
 import { FoodLog, CheckIn } from './records';
 import { FuelSettings } from './settings';
+import { ApexMeals } from './apex-meals';
+import { ApexBaseline } from './apex-baseline';
 import { Plans, Targets } from './plans';
 import { dayTotals, estimate, goals, kgToPounds, nutritionAnalysis, planState } from './model.mjs';
 
-const tabs = [['daily','Daily nutrition'],['inputs','Planning inputs'],['plans','Targets and reviews'],['progress','Progress and context']];
+const tabs = [['daily','Daily nutrition'],['baseline','APEX Baseline'],['inputs','FUEL Macro Calculator'],['plans','Targets and reviews'],['meals','Weekly Meal Plan'],['progress','APEX Weekly Review']];
 function earlier(day, offset) {
   return new Date(Date.parse(day) - offset * 86400000).toISOString().slice(0,10);
 }
@@ -19,7 +21,8 @@ export default function FuelWorkspace({ clientId, staffId, sharing, initialView 
   const value = consent.rows[0];
   return (
     <section>
-      <h3>AXIOM//FUEL</h3>
+      <h3>AXIOM//FUEL · APEX</h3>
+      <p>Protect muscle. Support hormones. Fuel performance. Calibrate energy.</p>
       {!staffId && (
         <>
           <p>Use synthetic data only. Nutrition records require a separate sharing grant in addition to profile and client intelligence sharing.</p>
@@ -47,20 +50,33 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
   const [panel,setPanel] = useState(initialView);
   const [day,setDay] = useState(localDate);
   const [revision,setRevision] = useState(0);
-  const from = earlier(day,27);
+  const [mode,setMode] = useState('estimated');
+  const [basis,setBasis] = useState('');
+  const [proteinRate,setProteinRate] = useState('1.0');
+  const [carbRate,setCarbRate] = useState('');
+  const [dayAdjustment,setDayAdjustment] = useState('0');
+  const history = useRows(() => db.from('apex_baseline_events').select('*').eq('client_id',clientId)
+    .order('created_at',{ascending:false}).order('id',{ascending:false}), `apex-baseline:${clientId}`, { revalidate: true });
+  const window = history.rows[0];
+  const from = panel === 'baseline' && window ? window.starts_on : earlier(day,27);
+  const through = panel === 'baseline' && window && window.ends_on < day ? window.ends_on : day;
+  const wellness = useRows(() => panel === 'baseline'
+    ? db.from('wellness_entries').select('recorded_on,sleep_hours,energy').eq('client_id',clientId).gte('recorded_on',from).lte('recorded_on',through)
+    : Promise.resolve({data:[]}), `apex-wellness:${clientId}:${from}:${day}:${panel}`);
   const staff = Boolean(staffId);
   const settings = useRows(() => db.from('fuel_settings').select('*').eq('client_id',clientId), `fuel-settings:${clientId}`, { keepPrevious: true });
-  const totals = useRows(() => db.rpc('fuel_daily_totals',{ target:clientId,since:from,through:day }),
-    `fuel-totals:${clientId}:${day}:${revision}`);
+  const totals = useRows(() => db.rpc('fuel_daily_totals',{ target:clientId,since:from,through }),
+    `fuel-totals:${clientId}:${from}:${day}:${revision}`);
   const checkins = useRows(() => db.from('fuel_checkins').select('*').eq('client_id',clientId).gte('logged_on',from)
-    .lte('logged_on',day).order('logged_on',{ ascending:false }), `fuel-checkins:${clientId}:${day}:${revision}`);
-  const weights = useRows(() => db.from('body_measurements').select('measured_on,weight_kg').eq('client_id',clientId)
-    .gte('measured_on',from).lte('measured_on',day).order('measured_on',{ ascending:false }), `fuel-weights:${clientId}:${day}`);
+    .lte('logged_on',through).order('logged_on',{ ascending:false }), `fuel-checkins:${clientId}:${from}:${day}:${revision}`);
+  const weights = useRows(() => db.from('body_measurements').select('measured_on,weight_kg,waist_cm').eq('client_id',clientId)
+    .gte('measured_on',from).lte('measured_on',through).order('measured_on',{ ascending:false }), `fuel-weights:${clientId}:${from}:${day}`);
   const plans = useRows(() => db.from('fuel_plans').select('*,fuel_plan_decisions(actor_id,actor_role,decision,feedback,decided_at)')
     .eq('client_id',clientId).order('created_at',{ ascending:false }).order('id'), `fuel-plans:${clientId}`, { keepPrevious:true, revalidate:true });
   const profile = settings.rows[0];
-  const estimateResult = profile ? estimate(profile) : { hold:'Save planning inputs before proposing targets.' };
-  const active = !estimateResult.hold ? plans.rows.find(plan => planState(plan)==='Approved') : null;
+  const inputs = profile && { ...profile, protein_basis: staff && basis ? basis : profile.protein_basis };
+  const equation = inputs ? estimate(inputs) : { hold:'Save planning inputs before proposing targets.' };
+  const active = plans.rows.find(plan => planState(plan)==='Approved');
   const summary = nutritionAnalysis(totals.rows,checkins.rows,weights.rows,active,profile?.goal);
   const weekly = nutritionAnalysis(totals.rows.filter(item=>item.logged_on>=earlier(day,6)),
     checkins.rows.filter(item=>item.logged_on>=earlier(day,6)),weights.rows,active,profile?.goal);
@@ -68,12 +84,18 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
   const current = totals.rows.find(item=>item.logged_on===day) ?? dayTotals([]);
   const ready = !totals.loading && !checkins.loading && !weights.loading && !totals.error && !checkins.error && !weights.error &&
     !totals.more && !checkins.more && !weights.more;
+  const estimateResult = inputs ? estimate(inputs, {
+    observed: mode === 'calibrated' && ready && !summary.symptoms && summary.low < 2 && !(summary.weeklyRate < -1) ? summary.observed : null,
+    proteinRate: staff ? Number(proteinRate) : 1, carbRate: staff && carbRate !== '' ? Number(carbRate) : undefined,
+    dayAdjustment: Number(dayAdjustment),
+  }) : equation;
+  const proposalReady = ready && !history.error && !history.loading && ['approve','waive','maintain'].includes(window?.action);
   const incomplete = [totals,checkins,weights].filter(state=>state.more);
 
   return (
     <>
       <nav className="intelligence-nav" aria-label="Nutrition workspace">
-        {tabs.map(([key,label]) => <button key={key} type="button" aria-pressed={key===panel} onClick={()=>{ if (key==='plans') setDay(localDate()); setPanel(key); }}>{label}</button>)}
+        {tabs.map(([key,label]) => <button key={key} type="button" aria-pressed={key===panel} onClick={()=>{ if (key==='plans' || key==='baseline') setDay(localDate()); setPanel(key); }}>{label}</button>)}
       </nav>
       {['daily','progress'].includes(panel) && <label>Nutrition date
         <input type="date" value={day} max={localDate()} onChange={event => {
@@ -90,10 +112,36 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
             <CheckIn key={`checkin:${day}`} {...{clientId,day,staff}} checkin={checkins.rows.find(item=>item.logged_on===day)} refresh={renew} />}
         </>
       )}
+      {panel==='baseline' && <ApexBaseline {...{ clientId,staff,history,day }}
+        estimate={estimateResult} ready={ready && !wellness.loading && !wellness.error && !wellness.more}
+        records={{totals:totals.rows,checkins:checkins.rows,weights:weights.rows,wellness:wellness.rows}}
+        onLog={()=>setPanel('daily')} />}
       {panel==='inputs' && (
         <>
           {settings.error && <RecordState state={settings} />}
           {!staff && !settings.error && !settings.loading && <FuelSettings clientId={clientId} current={profile} refresh={settings.refresh} />}
+          <h4>FUEL Macro Calculator</h4>
+          <ol>
+            <li>Protein · Structural Priority</li><li>Fat · Physiological Priority</li>
+            <li>Carbohydrate · Performance Variable</li><li>Calories · Calibrated Energy</li>
+          </ol>
+          <p>Protein starts at 1.0 g/lb, fat at a provisional 0.3 g/lb minimum, and carbohydrate at a preferred 0.5–1.5 g/lb. The fat minimum is a planning default. Individual needs and current safety limits may require more.</p>
+          <div className="intelligence-grid">
+            <label>Maintenance mode<select value={mode} onChange={event=>setMode(event.target.value)}><option value="estimated">Estimated</option><option value="calibrated">Calibrated when data supports it</option></select></label>
+            {staff && <>
+              <label>Calculation weight<select value={basis} onChange={event=>setBasis(event.target.value)}><option value="">Saved preference</option><option value="current">Current weight</option><option value="goal">Goal weight</option><option value="lean">Lean body mass</option></select></label>
+              <label>Protein multiplier (g/lb)<input type="number" min=".7" max="1.2" step=".01" value={proteinRate} onChange={event=>setProteinRate(event.target.value)} /></label>
+              <label>Carbohydrate multiplier (g/lb, optional)<input type="number" min="0" max="5" step=".01" value={carbRate} onChange={event=>setCarbRate(event.target.value)} /></label>
+            </>}
+            <label>Day scenario<select value={dayAdjustment} onChange={event=>setDayAdjustment(event.target.value)}><option value="0">Usual day</option><option value="150">Training day (+150 kcal)</option><option value="-100">Rest day (−100 kcal)</option></select></label>
+          </div>
+          {estimateResult.plan && <>
+            <Targets plan={estimateResult.plan} />
+            <p>{estimateResult.rationale}</p>
+            <p>Energy from protein {estimateResult.plan.protein_g * 4} kcal · fat {estimateResult.plan.fat_g * 9} kcal · carbohydrate {estimateResult.plan.carbs_g * 4} kcal.</p>
+            <p>Preferred carbohydrate range for this weight · {estimateResult.preferredCarbs.join('–')} g. A target outside this range needs a documented rationale.</p>
+            {mode === 'calibrated' && !estimateResult.calibrated && <p>Using the equation estimate until reliable overlapping records support calibration.</p>}
+          </>}
           {estimateResult.basal && (
             <article>
               <h4>Energy estimates</h4>
@@ -110,22 +158,23 @@ function FuelRecords({ clientId, staffId, initialView = 'daily' }) {
       {panel==='plans' && (
         <>
           {incomplete.map((state,index)=><button key={index} onClick={state.loadMore}>Load more planning records</button>)}
-          <Plans {...{clientId,staffId,settings:profile,plans}} userId={staffId || clientId}
-            estimate={ready ? estimateResult : { hold:'Load the planning records to check for safety concerns before proposing targets.' }} analysis={summary} />
+          <Plans {...{clientId,staffId,settings:inputs,plans}} userId={staffId || clientId}
+            estimate={proposalReady ? estimateResult : { hold:'Complete consultant baseline review or record a waiver before proposing or approving targets.' }} analysis={summary} />
         </>
       )}
+      {panel==='meals' && <ApexMeals key={active?.id} active={active} />}
       {panel==='progress' && (
         <section>
-          <h4>Weekly progress and recommendations</h4>
+          <h4>APEX Weekly Review</h4>
           <p>Seven days ending {day} · {weekly.complete}/7 complete logs with calories entered.</p>
-          {weekly.adherence && <p>{weekly.adherence.calorie}/{weekly.complete} days within 10% of the calorie target · {weekly.adherence.protein}/{weekly.complete} days at 90% or more of the protein target.</p>}
-          {weekly.average && <p>Complete-day average · {Math.round(weekly.average.kcal)} kcal · {Math.round(weekly.average.protein_g)} g protein.</p>}
+          {weekly.adherence && <p>{weekly.adherence.calorie}/{weekly.complete} days within 10% of the calorie target · {weekly.adherence.protein}/{weekly.complete} days at 90% or more of the protein target · {weekly.adherence.fat}/{weekly.complete} days at the approved fat target.</p>}
+          {weekly.average && <p>Complete-day average · {Math.round(weekly.average.kcal)} kcal · {weekly.average.protein_g == null ? 'protein missing' : `${Math.round(weekly.average.protein_g)} g protein`}.</p>}
           <p>{summary.weeklyRate===null ? 'Weight trend needs three measurements spanning at least seven days.' :
             `Weight trend · ${summary.weeklyRate.toFixed(2)}% per week, based on the loaded four-week records.`}</p>
           <p>Observed expenditure estimate · {summary.observed===null || summary.observed < 1000 || summary.observed > 7000 ? 'Insufficient or implausible matched data' : `${Math.round(summary.observed)} kcal/day`}
             {estimateResult.tdee ? ` · Equation estimate ${estimateResult.tdee} kcal/day` : ''}.</p>
           <p>Observed expenditure is an approximate intake-and-weight estimate affected by logging error and fluid changes.</p>
-          <p>{ready ? estimateResult.hold || summary.message : 'Load all available records before interpreting trends.'}</p>
+          <p>{ready ? equation.hold || weekly.message : 'Load all available records before interpreting trends.'}</p>
           {[totals,checkins,weights].filter(state=>state.error).map((state,index)=><RecordState key={index} state={state} />)}
           {incomplete.map((state,index)=><button key={index} onClick={state.loadMore}>Load more recent records</button>)}
           <h5>Nutrition check-in history</h5>

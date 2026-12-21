@@ -34,12 +34,13 @@ export function validatePlan(plan) {
   return plan;
 }
 
-export function estimate(settings) {
+export function estimate(settings, options = {}) {
   if (!settings || settings.review_hold) return { hold: 'Planning is paused. Seek licensed clinical or dietetic review before changing intake.' };
   const weight = Number(settings.weight_kg);
   const height = Number(settings.height_cm);
   const age = Number(settings.age);
-  if (age < 18 || age > 100 || !Number.isFinite(age) || weight < 35 || weight > 400 || height < 120 || height > 230 ||
+  if (!Object.hasOwn(goals, settings.goal) || !["current","lean","goal"].includes(settings.protein_basis) ||
+    !["male_constant","female_constant"].includes(settings.formula_input) || age < 18 || age > 100 || !Number.isFinite(age) || weight < 35 || weight > 400 || height < 120 || height > 230 ||
     !Number.isFinite(weight) || !Number.isFinite(height) || !activityFactors[settings.activity]) return { hold: 'Enter valid adult planning measurements.' };
 
   const fatPercent = Number(settings.body_fat_pct);
@@ -48,6 +49,7 @@ export function estimate(settings) {
   const katch = lean === null ? null : 370 + 21.6 * lean;
   const basal = katch ?? mifflin;
   const exercise = Number(settings.exercise_kcal);
+  if (!Number.isFinite(exercise) || exercise < 0 || exercise > 1000) return { hold: "Enter valid exercise energy." };
   const tdee = basal * activityFactors[settings.activity] + exercise;
   const bmi = weight / ((height / 100) ** 2);
   const goalBMI = settings.goal_weight_kg ? Number(settings.goal_weight_kg) / ((height / 100) ** 2) : null;
@@ -56,21 +58,47 @@ export function estimate(settings) {
   if (bmi < 18.5 || (goalBMI !== null && goalBMI < 18.5)) {
     return { ...energy, hold: 'The current or goal weight needs licensed clinical or dietetic review before changing intake.' };
   }
-  const adjustment = settings.goal === 'fat_loss' ? -Math.min(250, tdee * .1)
-    : settings.goal === 'muscle' ? Math.min(200, tdee * .08) : settings.goal === 'endurance' ? Math.min(150, tdee * .06) : 0;
-  const kcal = round((tdee + adjustment) / 10) * 10;
+  const calibrated = options.observed;
+  const useCalibration = Number.isFinite(calibrated) && calibrated >= tdee * .8 && calibrated <= tdee * 1.2;
+  const maintenance = useCalibration ? (calibrated + tdee) / 2 : tdee;
+  const adjustment = settings.goal === 'fat_loss' ? -Math.min(250, maintenance * .1)
+    : settings.goal === 'muscle' ? Math.min(200, maintenance * .08) : settings.goal === 'endurance' ? Math.min(150, maintenance * .06) : 0;
   const basis = settings.protein_basis === 'lean' ? lean : settings.protein_basis === 'goal' ? Number(settings.goal_weight_kg) : weight;
-  if (!basis) return { ...energy, hold: 'Enter the measurement required for the selected protein calculation.' };
-  const rate = ({ fat_loss: 1.6, maintenance: 1.2, muscle: 1.6, recomposition: 1.6, endurance: 1.4, wellness: 1.2 })[settings.goal];
-  const protein_g = round(basis * (settings.protein_basis === 'lean' ? rate + .25 : rate));
-  const fat_g = round(.28 * kcal / 9);
-  const carbs_g = round((kcal - 4 * protein_g - 9 * fat_g) / 4);
+  if (!Number.isFinite(basis) || basis <= 0 || basis > 400) return { ...energy, hold: 'Enter the measurement required for the selected calculation weight.' };
+  const pounds = kgToPounds(basis);
+  const proteinRate = options.proteinRate ?? 1;
+  const dayAdjustment = options.dayAdjustment ?? 0;
+  if (!Number.isFinite(proteinRate) || proteinRate < .7 || proteinRate > 1.2 ||
+    !Number.isFinite(dayAdjustment) || Math.abs(dayAdjustment) > 150) {
+    return { ...energy, hold: 'Choose an appropriate protein multiplier and day adjustment.' };
+  }
+
+  const target = maintenance + adjustment + dayAdjustment;
+  if (target < Math.max(1500, basal, maintenance * .85) || target > Math.min(5000, maintenance * 1.15)) {
+    return { ...energy, hold: 'The energy target requires licensed clinical or dietetic review.' };
+  }
+  const protein_g = round(pounds * proteinRate);
+  const protectedFat = Math.max(bounds.fat_g[0], Math.ceil(pounds * .3), Math.ceil(target * .2 / 9));
+  const preferredCarbs = [round(pounds * .5), round(pounds * 1.5)];
+  const carbRate = options.carbRate;
+  if (carbRate != null && (!Number.isFinite(carbRate) || carbRate < 0 || carbRate > 5)) {
+    return { ...energy, hold: 'Enter a valid carbohydrate multiplier.' };
+  }
+  // Allocate carbohydrate from the energy remainder. An explicit carbohydrate choice may
+  // shift energy to fat, subject to the protected fat amount and existing plan constraints.
+  const carbs_g = carbRate == null
+    ? round((target - 4 * protein_g - 9 * protectedFat) / 4)
+    : round(pounds * carbRate);
+  const fat_g = carbRate == null ? protectedFat : Math.max(protectedFat, round((target - 4 * (protein_g + carbs_g)) / 9));
+  const kcal = protein_g * 4 + carbs_g * 4 + fat_g * 9;
+  if (Math.abs(kcal - target) > 10) return { ...energy, hold: 'That carbohydrate target cannot fit the energy target and protected fat intake.' };
   const candidate = { kcal, protein_g, fat_g, carbs_g, fiber_g: round(14 * kcal / 1000),
     water_ml: round(clamp(weight * 30, 1500, 3500) / 50) * 50 };
-  const protein = `${round(basis)} kg (${settings.protein_basis} weight × ${settings.protein_basis === 'lean' ? rate + .25 : rate} g/kg)`;
+  const protein = `${pounds.toFixed(1)} lb (${settings.protein_basis} weight × ${proteinRate} g/lb)`;
   try { validatePlan(candidate); } catch (error) { return { ...energy, hold: error.message }; }
-  return { ...energy, plan: candidate, protein, adjustment: round(adjustment),
-    rationale: `${lean === null ? 'Mifflin–St Jeor' : 'Katch–McArdle'} × ${activityFactors[settings.activity]} + ${exercise} kcal extra exercise; ${round(adjustment)} kcal goal adjustment; protein based on ${protein}.` };
+  return { ...energy, plan: candidate, protein, protectedFat, preferredCarbs, maintenance: round(maintenance),
+    calibrated: useCalibration, adjustment: round(adjustment + dayAdjustment),
+    rationale: `APEX · ${useCalibration ? 'blended observed and equation' : 'equation'} maintenance ${round(maintenance)} kcal; ${round(adjustment + dayAdjustment)} kcal adjustment; protein based on ${protein}; protected fat ${protectedFat} g; carbohydrate balances energy.` };
 }
 
 export function dayTotals(entries) {
@@ -80,8 +108,15 @@ export function dayTotals(entries) {
 export function nutritionAnalysis(entries, checkins, weights, active, goal) {
   const complete = checkins.filter(item => item.complete_log && entries.some(entry =>
     entry.logged_on === item.logged_on && Number(entry.kcal) > 0));
-  const daily = complete.map(item => dayTotals(entries.filter(entry => entry.logged_on === item.logged_on)));
-  const average = daily.length ? Object.fromEntries(['kcal','protein_g'].map(key => [key, mean(daily.map(item => item[key]))])) : null;
+  const daily = complete.map(item => {
+    const records = entries.filter(entry => entry.logged_on === item.logged_on);
+    const totals = dayTotals(records);
+    return Object.fromEntries(Object.entries(totals).map(([key,value]) => [key, records.some(row => row[key] != null) ? value : null]));
+  });
+  const average = daily.length ? Object.fromEntries(['kcal','protein_g','fat_g','carbs_g','fiber_g','water_ml'].map(key => {
+    const values = daily.map(item => item[key]).filter(Number.isFinite);
+    return [key, values.length ? mean(values) : null];
+  })) : null;
   const samples = weights.filter(item => Number(item.weight_kg) > 0)
     .sort((a,b) => a.measured_on.localeCompare(b.measured_on));
   const duration = samples.length > 1 ? (Date.parse(samples.at(-1).measured_on) - Date.parse(samples[0].measured_on)) / 86400000 : 0;
@@ -99,7 +134,8 @@ export function nutritionAnalysis(entries, checkins, weights, active, goal) {
     : mean(overlap.map(item => dayTotals(entries.filter(entry => entry.logged_on === item.logged_on)).kcal)) - 7700*slope;
   const adherence = active && daily.length ? {
     calorie: daily.filter(day => Math.abs(day.kcal - active.kcal) <= active.kcal * .1).length,
-    protein: daily.filter(day => day.protein_g >= active.protein_g * .9).length,
+    protein: daily.filter(day => day.protein_g != null && day.protein_g >= active.protein_g * .9).length,
+    fat: daily.filter(day => day.fat_g != null && day.fat_g >= active.fat_g).length,
   } : null;
   const symptom = checkins.some(item => item.symptoms?.trim());
   const hunger = checkins.filter(item => Number(item.hunger) >= 4).length;
@@ -113,12 +149,14 @@ export function nutritionAnalysis(entries, checkins, weights, active, goal) {
     message = 'Collect more complete food logs and weight measurements before proposing a calorie change.';
   } else if (hunger >= 3 || recovery >= 3) {
     message = 'Discuss persistent hunger or low recovery with your consultant before changing targets.';
-  } else if (active && average.protein_g < active.protein_g * .9) {
+  } else if (active && (average.protein_g == null || average.protein_g < active.protein_g * .9)) {
     message = 'Review meal composition and protein logging with your consultant before changing the calorie target.';
+  } else if (active && (average.fat_g == null || average.fat_g < active.fat_g)) {
+    message = 'Review whether the logs cover the approved fat target before changing energy or carbohydrate.';
   } else if (active && average && Math.abs(average.kcal - active.kcal) > active.kcal * .1) {
     message = 'Review the difference between recorded intake and the approved target before proposing an adjustment.';
   } else if (active && goal === 'fat_loss' && weeklyRate > -.15 && average?.kcal >= 1700 && active.kcal >= 1700) {
-    message = 'Discuss a small adjustment of up to 100 kcal with your consultant if the trend persists. This suggestion requires review and does not change the plan.';
+    message = 'Discuss a small adjustment of up to 100 kcal from carbohydrate if the trend persists and the protected targets still fit. Any change requires consultant and client approval.';
   } else message = 'Continue monitoring the current pattern. The available observations do not support a change yet.';
   return { complete: daily.length, average, weeklyRate, observed, adherence, message, symptoms: symptom, hunger, recovery, low };
 }

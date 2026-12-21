@@ -6,14 +6,16 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.8.6':'v0.8.5');
-const rc=expectedVersion==='v0.8.6';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.9.0':'v0.8.5');
+const apex=expectedVersion==='v0.9.0';
+const rc=apex || expectedVersion==='v0.8.6';
 const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
 const browser = await chromium.launch({ executablePath: process.env.AXIOM_CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 const clientId = '10000000-0000-4000-8000-000000000001';
 const consultantId = '10000000-0000-4000-8000-000000000002';
 const seed = {
   enrollment_requests: [], goals: [],
+  apex_baseline_events: [{id:'baseline-fixture',client_id:clientId,action:'waive',starts_on:'2026-01-01',ends_on:'2026-01-14',rationale:'Synthetic acceptance fixture',created_at:'2026-01-01T00:00:00Z'}],
   bio_registry: [{ code: 'glucose', name: 'Glucose', domain: 'Metabolic health', canonical_unit: 'mg/dL', aliases: ['fasting glucose'] }],
   bio_unit_conversions: [{ biomarker_code: 'glucose', input_unit: 'mmol/l', factor: 18.0182 }],
   sharing_consents: [{ client_id: clientId, granted: true }],
@@ -735,7 +737,12 @@ try {
   await button('Save nutrition check-in');
   await page.getByText('Food log marked complete').waitFor();
 
-  await button('Planning inputs');
+  if (apex) {
+    await button('APEX Baseline');
+    await page.getByRole('heading',{name:'APEX Baseline Intelligence Report'}).waitFor();
+    await captureAcceptance(page,'apex-baseline');
+  }
+  await button(apex?'FUEL Macro Calculator':'Planning inputs');
   await fill('Adult age','40');
   await fill('Current weight (lb)','180');
   await fill('Height (in)','70');
@@ -746,6 +753,7 @@ try {
   await button('Save planning inputs');
   await page.getByText('Planning inputs saved.').waitFor();
   await page.getByRole('heading',{name:'Energy estimates'}).waitFor();
+  if(apex) await captureAcceptance(page,'apex-calculator',page.getByRole('heading',{name:'FUEL Macro Calculator'}));
 
   await button('Targets and reviews');
   await fill('Reason for proposing this plan','Synthetic maintenance trial');

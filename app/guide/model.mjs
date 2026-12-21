@@ -70,7 +70,7 @@ const copy = {
   goals:'Choose one recorded goal and describe what a small, measurable step would look like this week.',
   daily:'Reflect on sleep, energy, mood, and stress. Use the check-in form to propose a wellness record and confirm it before saving.',
   weekly:'Compare this week’s recorded observations with earlier entries. Discuss changes in routine or incomplete records before drawing conclusions.',
-  nutrition:'Use your agreed plan as a reference. Think about serving sizes, routine, meal timing and how consistently you logged. Ask your consultant about any changes to targets.',
+  nutrition:'APEX prioritizes protein, protects adequate fat, and adjusts carbohydrate and total energy for activity and goals. During baseline, record your usual meals and activity. Use your approved plan for targets and discuss changes with your consultant.',
   biomarkers:'A biomarker is a recorded measurement. Compare results using the same unit and check specimen dates, laboratory intervals and documented guidance. A change alone does not establish a condition or a cause.',
   protocols:'Open the documented plan and its adherence log for the original instructions. Record what happened as an observation and take any modification or symptom question to the responsible professional.',
   accountability:'Choose a due date for one realistic next step. At your next check-in, review what helped and what got in the way.',

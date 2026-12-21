@@ -391,7 +391,7 @@ export default function Portal({mode='home'}) {
 
   return (
     <main className={'portal portal-'+mode}>
-      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.8.6</small></div>
+      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.9.0</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
       </header>

@@ -37,10 +37,13 @@ export function Plans({ clientId, staffId, userId, settings, estimate, plans, an
       validatePlan(values);
       const rationale = String(data.get('rationale')).trim();
       if (!rationale) throw new Error('Record why you are proposing these targets.');
-      const changed = Object.keys(labels).some(key => estimate.plan[key] !== values[key]);
+      if (values.fat_g < estimate.protectedFat) throw new Error('Keep fat at or above the protected target.');
+      if (values.kcal < Math.max(estimate.basal,estimate.maintenance * .85) ||
+        values.kcal > estimate.maintenance * 1.15) throw new Error('Review the energy range before overriding this proposal.');
+
       unwrap(await db.from('fuel_plans').insert({ ...values, client_id: clientId, goal: settings.goal,
         protein_basis: staffId && values.protein_g !== estimate.plan.protein_g ? 'consultant_override' : settings.protein_basis,
-        rationale: changed ? rationale : estimate.rationale + ' ' + rationale }));
+        rationale: estimate.rationale + ' ' + rationale }));
       plans.refresh();
     }, 'Proposal saved for client and consultant review.');
   }

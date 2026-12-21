@@ -25,6 +25,24 @@ insert into public.fuel_checkins(client_id,logged_on,complete_log,hunger,satiety
 values(auth.uid(),current_date,true,2,4,3,30,'Synthetic observation');
 insert into public.fuel_library(client_id,name,kind,items) values(auth.uid(),'Synthetic food','food',
   '[{"label":"Synthetic meal","meal":"lunch","kcal":500,"protein_g":40,"carbs_g":0,"fat_g":0,"fiber_g":0,"water_ml":300,"sodium_mg":0,"potassium_mg":0,"magnesium_mg":0}]');
+do $$ begin
+  begin
+    insert into public.fuel_plans(client_id,goal,kcal,protein_g,carbs_g,fat_g,fiber_g,water_ml,protein_basis,rationale)
+      values(auth.uid(),'maintenance',2000,120,254,56,28,2400,'current','Synthetic missing baseline');
+    raise exception 'Missing baseline permitted a proposal';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.apex_baseline_events(client_id,action,starts_on,ends_on,rationale)
+      values(auth.uid(),'waive',current_date,current_date+13,'Synthetic unauthorized waiver');
+    raise exception 'Client waived own baseline';
+  exception when insufficient_privilege then null; end;
+end $$;
+insert into public.fuel_consents(client_id,granted) values(auth.uid(),true);
+select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}',true);
+insert into public.apex_baseline_events(client_id,action,starts_on,ends_on,rationale)
+values('e1300000-0000-4000-8000-000000000001','waive',current_date,current_date+13,'Synthetic consultant reviewed waiver');
+select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}',true);
+update public.fuel_consents set granted=false where client_id=auth.uid();
 insert into public.fuel_plans(client_id,goal,kcal,protein_g,carbs_g,fat_g,fiber_g,water_ml,protein_basis,rationale)
 values(auth.uid(),'maintenance',2000,120,254,56,28,2400,'current','Synthetic plan');
 select set_config('axiom.fuel_plan',(select id::text from public.fuel_plans where client_id=auth.uid()),true);
@@ -60,7 +78,7 @@ do $$ begin
 end $$;
 
 select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}',true);
-insert into public.fuel_consents(client_id,granted) values(auth.uid(),true);
+update public.fuel_consents set granted=true where client_id=auth.uid();
 
 select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
 do $$ begin
@@ -94,7 +112,7 @@ select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-00000000
 update public.fuel_consents set granted=false where client_id=auth.uid();
 select set_config('request.jwt.claims','{"sub":"e1300000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}',true);
 do $$ begin
-  if public.fuel_context_allowed('e1300000-0000-4000-8000-000000000001') or exists(select from public.fuel_plan_decisions
+  if exists(select from public.apex_baseline_events) or public.fuel_context_allowed('e1300000-0000-4000-8000-000000000001') or exists(select from public.fuel_plan_decisions
     where plan_id=current_setting('axiom.fuel_plan')::uuid) then raise exception 'FUEL revocation failed'; end if;
 end $$;
 reset role;
