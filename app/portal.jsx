@@ -176,7 +176,7 @@ function SignIn({ busy, run, reload, notify, mode }) {
         rememberDevice(remember);
         unwrap(await db.auth.signInWithOtp({
           email: email.trim(),
-          options: { shouldCreateUser: false, emailRedirectTo: productionOrigin },
+          options: { shouldCreateUser: false, emailRedirectTo: process.env.NEXT_PUBLIC_AXIOM_EMAIL_RETURN_URL || productionOrigin },
         }));
         notify('Check your email for a sign-in link.');
       })}>Send email sign-in link</button>
