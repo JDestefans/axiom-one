@@ -840,7 +840,8 @@ try {
   await open('GUIDE');
   await captureAcceptance(page,'guide',page.getByRole('navigation',{name:'Client sections'}));
   await page.getByText('Assistant online · synthetic provider').waitFor();
-  assert.equal(await page.getByRole('button',{name:'New conversation'}).isEnabled(),false);
+  if(refresh) assert.equal(await page.getByRole('button',{name:'New conversation'}).count(),0);
+  else assert.equal(await page.getByRole('button',{name:'New conversation'}).isEnabled(),false);
   if(!refresh) await page.getByText('Privacy and assistant consent',{exact:true}).click();
   await button('Enable GUIDE');
   await page.getByText('Consent saved.').waitFor();
