@@ -7,7 +7,7 @@ test('the client sections cover every existing workspace panel once',()=>{
   assert.deepEqual(clientSections.map(section=>section.label),['Today','Journey','GUIDE','Progress','Coach']);
   const panels=clientSections.flatMap(section=>section.panels);
   assert.equal(panels.length,new Set(panels).size);
-  assert.equal(panels.length,16);
+  assert.equal(panels.length,17);
   assert.equal(sectionForPanel('fuel').key,'journey');
   assert.equal(sectionForPanel('bio').key,'progress');
 });

@@ -412,7 +412,7 @@ export default function Portal({mode='home'}) {
   const clientWorkspace = !!(user && profile?.active && profile.role==='client' && !wrongPortal && !mandatory);
   return (
     <main className={'portal portal-'+mode+(clientWorkspace?' portal-member':'')}>
-      {!clientWorkspace && <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.11.0</small></div>
+      {!clientWorkspace && <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.12.0</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
       </header>}

@@ -1,6 +1,6 @@
 export const clientSections = [
   { key:'today', label:'Today', panels:['overview'] },
-  { key:'journey', label:'Journey', panels:['journey','intake','wellness','fuel','protocol','weekly'] },
+  { key:'journey', label:'Journey', panels:['journey','goal-picker','intake','wellness','fuel','protocol','weekly'] },
   { key:'guide', label:'GUIDE', panels:['guide'] },
   { key:'progress', label:'Progress', panels:['vector','optimization','bio','measurements','photos'] },
   { key:'coach', label:'Coach', panels:['relationship','messages','profile'] },
@@ -12,6 +12,7 @@ export function sectionForPanel(panel) {
 
 export const clientTools = {
   overview:['Today',''],
+  'goal-picker':['Choose a goal','Start with one goal and see your first step.'],
   journey:['Your plan','See where you are and what comes next.'],
   intake:['Get started','Tell your coach about your goals, routines and support needs.'],
   wellness:['Daily check-in','Record sleep, energy, mood and stress.'],

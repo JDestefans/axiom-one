@@ -1,3 +1,4 @@
+import { pathForGoal } from './goal-paths.mjs';
 import { useState } from 'react';
 import { db, unwrap } from '../supabase';
 import { localDate } from '../intelligence/model.mjs';
@@ -26,7 +27,7 @@ function useJourney(clientId) {
   const plan = useRows(()=>read('fuel_plans','id,kcal,protein_g,water_ml,fuel_plan_decisions(actor_role,decision)',clientId).order('created_at',{ascending:false}).order('id'),
     `journey-plan:${clientId}`);
   const intake = useRows(()=>read('intake_assessments','id',clientId),`journey-intake:${clientId}`);
-  const goals = useRows(()=>read('vector_goals','id,title,status',clientId).eq('status','active').order('created_at',{ascending:false}),`journey-goals:${clientId}`);
+  const goals = useRows(()=>read('vector_goals','id,title,status',clientId).in('status',['active','proposed']).order('created_at',{ascending:false}),`journey-goals:${clientId}`);
   const totals = useRows(()=>db.rpc('fuel_daily_totals',{target:clientId,since:day,through:day}),`journey-nutrition:${clientId}:${day}`);
   const wellness = useRows(()=>read('wellness_entries','recorded_on',clientId).eq('recorded_on',day),`journey-wellness:${clientId}:${day}`);
   const measurements = useRows(()=>read('body_measurements','measured_on',clientId).eq('measured_on',day),`journey-measurements:${clientId}:${day}`);
@@ -91,6 +92,15 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     Math.max(1,(Date.parse(data.day)-Date.parse(current.starts_on))/86400000+1));
   const review=data.phasesState.rows[0]?.review_on;
   const stats=data.totals.rows[0];
+  const currentGoal=data.goals.rows.find(goal=>pathForGoal(goal)) ?? data.goals.rows[0];
+  const path=pathForGoal(currentGoal);
+  const firstStepRecorded=path && (path.record==='totals'
+    ? data.totals.rows.some(row=>Number(row.kcal)>0 || Number(row.water_ml)>0)
+    : data[path.record].rows.length>0);
+  const nextStep = !currentGoal ? ['Choose your goal','goal-picker']
+    : path && !firstStepRecorded ? [path.action,path.destination]
+    : !data.intake.rows.length ? ['Continue your intake','intake']
+    : ['Review your plan','journey'];
   if(panel==='relationship') return <div className="journey-space">
     <section className="journey-hero"><span className="journey-tag">YOUR HUMAN COACH</span><h2>Coaching, together</h2>
       <p>{review ? `Your coach scheduled a review for ${review}.` : 'Check in, ask a question, or bring an observation to your next review.'}</p>
@@ -113,8 +123,18 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     <section className="journey-hero">
       <span className="journey-tag">{phaseLabel}{phaseKey==='establish' && baselineDay && current.action!=='review' ? ` · Day ${baselineDay}` : current?.action==='review'?' · Awaiting baseline review':''}</span>
       <h2>Today, {displayName || 'welcome back'}</h2>
-      <p>{data.goals.rows[0] ? `Your focus · ${data.goals.rows[0].title}` : mission}</p>
-      <div className="client-quick-actions">
+      <p>{currentGoal ? `Your goal · ${currentGoal.title}` : mission}</p>
+      {path && currentGoal.status==='proposed' && <p className="goal-review-note">Saved for coach review. You can start with the suggested log today.</p>}
+      <div className="goal-next">
+        <h3>Your next step</h3>
+        {data.goals.loading ? <p role="status">Loading your goal…</p> : <>
+          {data.goals.error && <p role="status">Your saved goal is unavailable right now.</p>}
+          <button onClick={()=>openPanel(data.goals.error?'journey':nextStep[1])}>
+            {data.goals.error?'Open your journey':nextStep[0]}
+          </button>
+        </>}
+      </div>
+      <div className="client-quick-actions goal-shortcuts">
         <button onClick={()=>openPanel('wellness')}>Daily check-in</button>
         <button onClick={()=>openPanel('fuel')}>Log food or water</button>
         <button onClick={()=>openPanel('journey')}>View your journey</button>

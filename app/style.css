@@ -200,3 +200,9 @@ textarea,select { color:var(--text); }
   border-bottom-color:transparent; background:var(--selected-surface); color:var(--accent);
 }
 .client-journey .client-primary button[aria-pressed="false"]:hover { background:var(--selected-surface); }
+.goal-next { margin:.9rem 0 1rem; padding:1rem; border-radius:.85rem; background:var(--field); }
+.goal-next h3 { margin:0 0 .65rem; }
+.goal-next button { width:100%; }
+.goal-shortcuts button { background:transparent; border:1px solid var(--border); color:var(--text); }
+.goal-review-note { font-size:.9rem; }
+.goal-picker h2 { font-size:clamp(1.65rem,5vw,2.6rem); letter-spacing:-.045em; margin:.3rem 0 .65rem; }

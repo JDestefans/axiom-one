@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.11.0':'v0.8.5');
-const refresh=expectedVersion==='v0.11.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.12.0':'v0.8.5');
+const goalFirst=expectedVersion==='v0.12.0';
+const refresh=goalFirst || expectedVersion==='v0.11.0';
 const journey=refresh || expectedVersion==='v0.10.0';
 const apex=journey || expectedVersion==='v0.9.0';
 const rc=apex || expectedVersion==='v0.8.6';
@@ -478,6 +479,23 @@ const save = async (name = 'Save entry') => {
   await page.getByText('Saved.', { exact: true }).waitFor();
 };
 try {
+  if(goalFirst){
+    await open('Overview');
+    await button('Choose your goal');
+    await page.getByRole('heading',{name:'What do you want to work on?'}).waitFor();
+    await captureAcceptance(page,'choose-goal');
+    for(const title of ['Weight loss','Muscle building','Cognitive function','Stress reduction']){
+      await page.getByRole('button',{name:new RegExp('^'+title)}).click();
+      await page.getByRole('heading',{name:title,exact:true}).waitFor();
+      if(title!=='Stress reduction') await button('← Change goal');
+    }
+    await button('Confirm goal');
+    await page.getByText('Your goal · Stress reduction').waitFor();
+    await button('Log a stress and recovery check-in');
+    await page.getByRole('heading',{name:'Daily wellness'}).waitFor();
+    await page.goBack();
+    await page.getByText('Your goal · Stress reduction').waitFor();
+  }
   await open('Profile');
   await fill('Preferred name', 'Synthetic Name');
   await fill('Accessibility needs', 'Large text');

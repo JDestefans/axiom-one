@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clientSections, clientTools, clientView, sectionForPanel } from './navigation.mjs';
+import GoalPicker from '../journey/goal-picker';
 import JourneyWorkspace, { CoachJourney } from '../journey/workspace';
 import { db, unwrap } from '../supabase';
 import Messages from './messages';
@@ -148,6 +149,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
               <strong>{clientTools[key][0]}</strong><span>{clientTools[key][1]}</span><span aria-hidden="true">→</span>
             </button>)}
           </nav>}
+      {!staff && panel==='goal-picker' && <GoalPicker clientId={clientId} onSaved={()=>openPanel('overview')} />}
       {panel === 'intake' && <Assessments clientId={clientId} staff={staff} onNext={()=>openPanel('journey')} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
@@ -159,7 +161,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
       {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
-      {!['overview', 'journey', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
+      {!['overview', 'journey', 'goal-picker', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
       {!staff && panel==='profile' && (
         <section>
