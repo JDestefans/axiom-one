@@ -881,6 +881,9 @@ try {
   guideAtLimit=false;
   await coach.getByRole('link',{name:rc?'CORE Intelligence':'CORE intelligence'}).click();
   assert.equal(await staff.getByRole('button',{name:'Open CORE case for Synthetic Client'}).count(),0);
+  if(refresh && !(await page.getByRole('button',{name:'Allow CORE context consent',exact:true}).isVisible())) {
+    await page.getByText('Privacy and assistant consent',{exact:true}).click();
+  }
   await button('Allow CORE context consent');
   await page.getByText('Consent saved.').waitFor();
   await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));
