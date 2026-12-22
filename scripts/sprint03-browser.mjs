@@ -537,7 +537,8 @@ try {
   await save();
   const goalStatus=page.getByRole('article').filter({hasText:'Synthetic goal'}).getByLabel('Status',{exact:true});
   await goalStatus.selectOption('active');
-  assert.equal(await goalStatus.inputValue(),'active');
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('article')).some(article =>
+    article.textContent.includes('Synthetic goal') && article.querySelector('[aria-label=Status]')?.value === 'active'));
 
   await open('PROTOCOL');
   await page.getByText('Adherence and outcomes', { exact: true }).click();
