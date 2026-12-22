@@ -61,6 +61,17 @@ export default function AgreementGate({children, profileTools, activation=false,
     });
   }
   const betaBlocked=betaAdmissionRequired(entry);
+  const settings = !activation && <>
+    <section id="profile-settings" aria-label="Profile settings">
+      <h2>Profile settings</h2>
+      {entry&&<p>Account classification · {accountClasses[entry.classification]}</p>}
+      <h3>Agreements and downloads</h3>
+      {rows.filter(row => row.accepted_at || (!row.mandatory && row.is_current)).map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
+      {!rows.some(row=>row.accepted_at) && <p>No accepted agreements on file.</p>}
+    </section>
+    {profileTools}
+  </>;
+  const renderWorkspace = typeof children === 'function';
   return <>
     {entry?.classification==='private_beta'&&betaBlocked&&<section aria-label="Private beta eligibility">
       <h2>Private beta enrollment</h2>
@@ -80,14 +91,7 @@ export default function AgreementGate({children, profileTools, activation=false,
       <h2>Review required agreements</h2>
       {pending.map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
     </section>}
-    {!pending.length && !betaBlocked && children}
-    {!activation && <section id="profile-settings" aria-label="Profile settings">
-      <h2>Profile settings</h2>
-      {entry&&<p>Account classification · {accountClasses[entry.classification]}</p>}
-      <h3>Agreements and downloads</h3>
-      {rows.filter(row => row.accepted_at || (!row.mandatory && row.is_current)).map(row => <Agreement key={row.id} {...{row,save,busy}}/>)}
-      {!rows.some(row=>row.accepted_at) && <p>No accepted agreements on file.</p>}
-    </section>}
-    {!activation&&profileTools}
+    {!pending.length && !betaBlocked && (renderWorkspace ? children(settings) : children)}
+    {(!renderWorkspace || pending.length > 0 || betaBlocked) && settings}
   </>;
 }

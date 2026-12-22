@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.10.0':'v0.8.5');
-const journey=expectedVersion==='v0.10.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.11.0':'v0.8.5');
+const refresh=expectedVersion==='v0.11.0';
+const journey=refresh || expectedVersion==='v0.10.0';
 const apex=journey || expectedVersion==='v0.9.0';
 const rc=apex || expectedVersion==='v0.8.6';
 const billingSandbox = process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX === 'true';
@@ -388,6 +389,7 @@ async function session(staff) {
     assert.equal(await gate.getByRole('button',{name:'Accept this agreement'}).isDisabled(),true);
     await gate.getByRole('checkbox').check();
     await gate.getByRole('button',{name:'Accept this agreement'}).click();
+    if(refresh) await page.getByRole('button',{name:'Account',exact:true}).click();
     const settings=page.getByRole('region',{name:'Profile settings'});
     await settings.getByText('Synthetic coaching consent',{exact:false}).click();
     await captureAcceptance(page,'privacy-settings',settings);
@@ -398,7 +400,7 @@ async function session(staff) {
     assert.equal(receipt.suggestedFilename(),'AXIOM-synthetic_consent-v1.txt');
     assert.match(readFileSync(await receipt.path(),'utf8'),/Synthetic agreement body\./);
   }
-  await page.getByRole('heading', { name: staff ? 'Welcome, Synthetic Consultant' : 'Welcome, Synthetic Client' }).waitFor();
+  await page.getByRole('heading', { name: staff ? 'Welcome, Synthetic Consultant' : refresh ? 'Client profile' : 'Welcome, Synthetic Client' }).waitFor();
   if(!staff){
     const feedback=page.getByRole('region',{name:'Beta feedback'});
     await feedback.getByLabel('Feedback text').fill('Synthetic feedback only.');
@@ -436,6 +438,20 @@ const client = await session(false);
 const page = client.page;
 async function open(name) {
   console.log(`Checking ${name}`);
+  if(refresh){
+    if(name==='Profile'){await page.getByRole('button',{name:'Account',exact:true}).click();return;}
+    const shortcuts={
+      Overview:['Today'], Messages:['Coach','Messages'], Intake:['Journey','Get started'],
+      Optimization:['Progress','Wellness profile'], VECTOR:['Progress'], BIO:['Progress','Lab results'],
+      GUIDE:['GUIDE'], PROTOCOL:['Journey','Routines'], Measurements:['Progress','Measurements'],
+      'Private photos':['Progress','Private photos'], 'Daily wellness':['Journey','Daily check-in'],
+      'Weekly check-ins':['Journey','Weekly reflection'], FUEL:['Journey','Food & water'],
+    };
+    const [section,tool]=shortcuts[name];
+    await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:section,exact:true}).click();
+    if(tool) await page.getByRole('navigation',{name:'Client intelligence'}).getByRole('button',{name:new RegExp('^'+tool)}).click();
+    return;
+  }
   const nav=page.getByRole('navigation',{name:'Client intelligence'});
   const panel=nav.getByRole('button',{name,exact:true});
   if(rc&&!(await panel.count())){
@@ -590,6 +606,16 @@ try {
 
   await open('Overview');
   await page.getByText('Synthetic next step').waitFor();
+  if(refresh){
+    assert.equal(await page.getByRole('region',{name:'Profile settings'}).count(),0);
+    const navigation=page.getByRole('navigation',{name:'Client sections'});
+    assert.equal(await navigation.evaluate(node=>getComputedStyle(node).position),'fixed');
+    await button('Log food or water');
+    await page.getByRole('heading',{name:'Food, meals and hydration'}).waitFor();
+    assert.match(page.url(),/view=fuel/);
+    await page.goBack();
+    await page.getByRole('heading',{name:'Today, Synthetic Client'}).waitFor();
+  }
   await captureAcceptance(page,'client-today',page.getByRole('heading',{name:journey?'Today, Synthetic Client':'Today’s priorities'}));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if(journey) {
@@ -815,7 +841,7 @@ try {
   await captureAcceptance(page,'guide',page.getByRole('navigation',{name:'Client sections'}));
   await page.getByText('Assistant online · synthetic provider').waitFor();
   assert.equal(await page.getByRole('button',{name:'New conversation'}).isEnabled(),false);
-  await page.getByText('Privacy and assistant consent',{exact:true}).click();
+  if(!refresh) await page.getByText('Privacy and assistant consent',{exact:true}).click();
   await button('Enable GUIDE');
   await page.getByText('Consent saved.').waitFor();
   await button('New conversation');

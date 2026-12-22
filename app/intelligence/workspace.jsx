@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { clientSections, sectionForPanel } from './navigation.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { clientSections, clientTools, clientView, sectionForPanel } from './navigation.mjs';
 import JourneyWorkspace, { CoachJourney } from '../journey/workspace';
 import { db, unwrap } from '../supabase';
 import Messages from './messages';
@@ -51,15 +51,44 @@ function Summary({ clientId, openPanel }) {
   );
 }
 
-export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient, displayName }) {
+export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient, displayName, accountTools }) {
   const [fuelView,setFuelView]=useState(initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily');
   const [panel, setPanel] = useState(initialPanel.startsWith('core-') ? 'core' : initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
   const staff = Boolean(staffId);
-  function openPanel(next) {
-    if(next==='fuel') setFuelView('daily');
+  const heading = useRef(null);
+  const moved = useRef(false);
+  useEffect(()=>{
+    if(staff) return;
+    function restore() {
+      const query=new URLSearchParams(window.location.search);
+      setFuelView(query.get('view')==='fuel' && query.get('tab')==='baseline' ? 'baseline' : 'daily');
+      setPanel(clientView(query.get('view')));
+    }
+    restore();
+    window.addEventListener('popstate',restore);
+    return ()=>window.removeEventListener('popstate',restore);
+  },[staff]);
+  useEffect(()=>{
+    if(!staff && moved.current) {
+      heading.current?.focus({preventScroll:true});
+      window.scrollTo(0,0);
+    }
+  },[panel,fuelView,staff]);
+  function openPanel(next, tab='daily') {
+    if(!staff && (next!==panel || (next==='fuel' && tab!==fuelView))) {
+      const url=new URL(window.location.href);
+      if(next==='overview') url.searchParams.delete('view');
+      else url.searchParams.set('view',next);
+      if(next==='fuel' && tab==='baseline') url.searchParams.set('tab','baseline');
+      else url.searchParams.delete('tab');
+      url.hash='';
+      window.history.pushState(null,'',url);
+      moved.current=true;
+    }
+    if(next==='fuel') setFuelView(tab);
     setPanel(next);
   }
-  function openBaseline() { setFuelView('baseline'); setPanel('fuel'); }
+  function openBaseline() { openPanel('fuel','baseline'); }
   const group = sectionForPanel(panel);
   const scope = useRows(() => db.from('client_intelligence_consents').select('granted')
     .eq('client_id', clientId), `intelligence-consent:${clientId}`, { revalidate: staff });
@@ -91,22 +120,35 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
 
   return (
     <div className={staff ? 'intelligence-workspace' : 'intelligence-workspace client-journey'}>
+      {!staff && <div className="client-workspace-bar">
+        <span>AXIOM<span className="brand-slash">//</span>ONE</span>
+        <button type="button" onClick={()=>openPanel('profile')} aria-current={panel==='profile'?'page':undefined}>Account</button>
+      </div>}
       {!staff&&<nav aria-label="Client sections" className="client-primary">
         {clientSections.map(item=><button key={item.key} type="button" aria-pressed={item.key===group.key}
           onClick={()=>openPanel(item.panels[0])}>{item.label}</button>)}
       </nav>}
-      <nav aria-label="Client intelligence" className="intelligence-nav">
-        {(staff?[...panels.filter(([key])=>!['relationship'].includes(key)),['core','CORE']]:panels.filter(([key])=>group.panels.includes(key)))
-          .filter(([key])=>key!=='photos'||!staff).map(([key,label])=>(
-            <button key={key} type="button" aria-pressed={key===panel} onClick={()=>openPanel(key)}>{label}</button>
-          ))}
-      </nav>
-      {!staff&&panel==='profile'&&<a href="#profile-settings">Agreements and account downloads</a>}
+      {staff ? <nav aria-label="Client intelligence" className="intelligence-nav">
+        {[...panels.filter(([key])=>!['relationship','photos'].includes(key)),['core','CORE']].map(([key,label])=>(
+          <button key={key} type="button" aria-pressed={key===panel} onClick={()=>openPanel(key)}>{label}</button>))}
+      </nav> : <>
+        <h1 className="client-visually-hidden" ref={heading} tabIndex={-1}>{clientTools[panel]?.[0] ?? 'Client workspace'}</h1>
+        {panel!==group.panels[0] && <button className="client-back" type="button"
+          onClick={()=>openPanel(group.panels[0])}>← Back to {group.label}</button>}
+        {panel==='vector' && <h2 className="client-page-title">Your progress</h2>}
+
+      </>}
       {staff && panel === 'overview' && <><CoachJourney clientId={clientId} openPanel={openPanel} /><Summary clientId={clientId} openPanel={openPanel} /></>}
       {staff && panel === 'journey' && <CoachJourney clientId={clientId} openPanel={openPanel} />}
       {!staff && ['overview','journey','relationship'].includes(panel) &&
         <JourneyWorkspace key={panel} {...{clientId,displayName,panel,openPanel,openBaseline}} />}
-      {panel === 'intake' && <Assessments clientId={clientId} staff={staff} />}
+      {!staff && group.panels.length>1 && (panel===group.panels[0] || panel==='vector') &&
+          <nav aria-label="Client intelligence" className="client-tool-list">
+            {group.panels.filter(key=>key!==group.panels[0]).map(key=><button key={key} type="button" onClick={()=>openPanel(key)}>
+              <strong>{clientTools[key][0]}</strong><span>{clientTools[key][1]}</span><span aria-hidden="true">→</span>
+            </button>)}
+          </nav>}
+      {panel === 'intake' && <Assessments clientId={clientId} staff={staff} onNext={()=>openPanel('journey')} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
       {panel === 'bio' && <BioWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
@@ -131,6 +173,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
           <Feedback status={status} />
         </section>
       )}
+      {!staff && panel==='profile' && accountTools}
     </div>
   );
 }

@@ -77,10 +77,10 @@ function PrivateGuide({clientId}) {
   return <section>
     <h3>AXIOM//GUIDE</h3>
     <ConsultantGuidance clientId={clientId} />
-    <p>Use synthetic data only. GUIDE provides wellness education and helps organize questions and observations.</p>
+    <p>Ask a wellness question, organize an observation or prepare for your next review. Use fictional details while testing.</p>
     <p role="status">{availability}</p>
     {!usage.loading&&!usage.error&&<p>{usage.rows.length} / 20 requests reserved in the past 24 hours. Hourly limit: 5.</p>}
-    <details>
+    <details open={!enabled && !consent.loading ? true : undefined}>
       <summary>Privacy and assistant consent</summary>
       <p>Chats are private by default. Use the summary control to share a separate note with an assigned consultant and revoke future access. Deleting a conversation removes its turns, proposals and shared summaries from the active app. Approval and privacy audit events do not contain conversation text. Copies already viewed or downloaded, and backups retained by infrastructure, are outside this control.</p>
       <div className="actions">
@@ -93,13 +93,13 @@ function PrivateGuide({clientId}) {
       </div>
       <p>CORE context consent permits an assigned consultant with MFA and active sharing to use authorized client records. A private GUIDE transcript is excluded.</p>
     </details>
-    {!enabled && !consent.loading && !consent.error && <p>Enable GUIDE in Privacy and assistant consent to start or send messages.</p>}
+
     {consent.error && <RecordState state={consent} />}
     <Feedback status={state.status} />
-    <div className="actions">
-      <button disabled={!enabled||state.busy} onClick={()=>create('chat')}>New conversation</button>
+    {enabled && <div className="actions">
+      <button disabled={state.busy} onClick={()=>create('chat')}>New conversation</button>
       <button disabled={!enabled||state.busy} onClick={()=>create('intake')}>Start guided intake</button>
-    </div>
+    </div>}
     {threads.rows.length>0 && <label>Conversation history
       <select aria-label="Conversation history" value={active?.id??''} onChange={event=>setSelected(event.target.value)}>
         {threads.rows.map(row=><option key={row.id} value={row.id}>{row.title} · {new Date(row.created_at).toLocaleString()}</option>)}

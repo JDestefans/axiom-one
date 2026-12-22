@@ -114,7 +114,11 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
       <span className="journey-tag">{phaseLabel}{phaseKey==='establish' && baselineDay && current.action!=='review' ? ` · Day ${baselineDay}` : current?.action==='review'?' · Awaiting baseline review':''}</span>
       <h2>Today, {displayName || 'welcome back'}</h2>
       <p>{data.goals.rows[0] ? `Your focus · ${data.goals.rows[0].title}` : mission}</p>
-      <button onClick={()=>openPanel('journey')}>View your journey</button>
+      <div className="client-quick-actions">
+        <button onClick={()=>openPanel('wellness')}>Daily check-in</button>
+        <button onClick={()=>openPanel('fuel')}>Log food or water</button>
+        <button onClick={()=>openPanel('journey')}>View your journey</button>
+      </div>
     </section>
     <div className="journey-today">
       <div><ActionList {...{data,clientId,openPanel}} />

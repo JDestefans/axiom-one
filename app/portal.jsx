@@ -142,9 +142,9 @@ function SignIn({ busy, run, reload, notify, mode }) {
   }
 
   return (
-    <section>
+    <section className="portal-sign-in">
       <h1>{mode==='coach'?'Coach sign-in':mode==='client'?'Client sign-in':'Welcome back'}</h1>
-      <p>{mode==='coach'?'Assigned client work, reviews, and enrollment. Coach accounts require multi-factor authentication.':'Invitation-only access. Private beta and complimentary accounts require no payment information.'}</p>
+      <p>{mode==='coach'?'Assigned client work, reviews, and enrollment. Coach accounts require multi-factor authentication.':'Sign in with the email on your invitation to open your coaching workspace.'}</p>
       <form onSubmit={event => {
         event.preventDefault();
         run(async () => {
@@ -348,7 +348,7 @@ function Activation({ busy, run, reload }) {
   return (
     <section>
       <h1>Activate client account</h1>
-      <p>A valid invitation is required. Sharing starts disabled.</p>
+      <p>Choose the name you want to see in your workspace. Next, a short intake helps you prepare for your first coach review. Sharing starts disabled. You can manage it from Coach → Profile.</p>
       <form onSubmit={event => {
         event.preventDefault();
         run(async () => {
@@ -409,12 +409,13 @@ export default function Portal({mode='home'}) {
     });
   }
 
+  const clientWorkspace = !!(user && profile?.active && profile.role==='client' && !wrongPortal && !mandatory);
   return (
-    <main className={'portal portal-'+mode}>
-      <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.10.0</small></div>
+    <main className={'portal portal-'+mode+(clientWorkspace?' portal-member':'')}>
+      {!clientWorkspace && <header className="portal-header"><div>AXIOM<span>//</span>ONE <small>PRIVATE BETA CANDIDATE · v0.11.0</small></div>
         <nav aria-label="Portal links"><a href="/coach" aria-current={mode==='coach'?'page':undefined}>Coach portal</a>
           <a href="/client" aria-current={mode==='client'?'page':undefined}>Client portal</a></nav>
-      </header>
+      </header>}
       {message && <p role="status">{message}</p>}
       {!portal && <p>Loading secure session…</p>}
       {unavailable && (
@@ -426,7 +427,7 @@ export default function Portal({mode='home'}) {
       {portal && !user && !unavailable && <SignIn {...{ busy, run, reload, notify, mode }} />}
       {user && (
         <div key={user.id}>
-          <button disabled={busy} onClick={signOut}>Sign out</button>
+          {!clientWorkspace && <button disabled={busy} onClick={signOut}>Sign out</button>}
           {wrongPortal ? (
             <section><h1>Open your portal</h1><p>This account belongs in the {wrongPortal==='/client'?'client':'coach'} portal.</p>
               <a href={wrongPortal}>Continue to your portal</a></section>
@@ -443,34 +444,32 @@ export default function Portal({mode='home'}) {
           ) : !profile.active ? (
             <p>Account inactive.</p>
           ) : profile.role === 'client' ? (
-            <AgreementGate {...{busy,run}} profileTools={<BetaFeedback {...{busy,run}}/>}><section>
-              <h1>Welcome, {profile.display_name}</h1>
-              <p className="portal-intro">Use your client workspace to track goals and share updates. Coaching is educational and nonmedical. Contact emergency services if you need immediate help.</p>
-              <IntelligenceWorkspace clientId={user.id} displayName={profile.display_name} sharing={consent?.granted === true} />
-              <h2>Sharing consent</h2>
-              <p>Development only. Use test data. Sharing lets your assigned consultant view your profile and shared goals.</p>
-              {consent && (
-                <>
-                  <p>Sharing {consent.granted ? 'enabled' : 'disabled'}</p>
-                  <button disabled={busy} onClick={changeConsent}>{consent.granted ? 'Revoke sharing' : 'Allow sharing'}</button>
-                </>
-              )}
-              <h2>My goals</h2>
-              {goals.map(goal => <article key={goal.id}>{goal.title} · {goal.status}</article>)}
-            </section>
-              {process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX==='true'&&<SandboxMembership/>}
-              <ClientExport clientId={user.id} {...{busy,run}}/>
+            <AgreementGate {...{busy,run}} profileTools={<><BetaFeedback {...{busy,run}}/><button disabled={busy} onClick={signOut}>Sign out</button></>}>
+              {settings => <IntelligenceWorkspace clientId={user.id} displayName={profile.display_name} sharing={consent?.granted === true}
+                accountTools={<>
+                  <section>
+                    <h2>Sharing consent</h2>
+                    <p>Sharing lets your assigned coach see your profile and shared goals. Use fictional records during testing.</p>
+                    {consent && <><p>Sharing {consent.granted?'enabled':'disabled'}</p>
+                      <button disabled={busy} onClick={changeConsent}>{consent.granted?'Revoke sharing':'Allow sharing'}</button></>}
+                  </section>
+                  {settings}
+                  {process.env.NEXT_PUBLIC_AXIOM_BILLING_SANDBOX==='true'&&<SandboxMembership/>}
+                  <ClientExport clientId={user.id} {...{busy,run}}/>
+                  <section>
+                    <h2>Account security</h2>
+                    <PasswordForm key="account" busy={busy} save={savePassword} />
+                  </section>
+                  <details className="client-legacy-goals"><summary>Earlier shared goals</summary>
+                    {goals.length ? goals.map(goal=><p key={goal.id}>{goal.title} · {goal.status}</p>) : <p>No earlier shared goals.</p>}
+                  </details>
+                  <p>Coaching is educational and nonmedical. Contact emergency services if you need immediate help.</p>
+                </>}/>}
             </AgreementGate>
           ) : (
             <section>
               <h1>Welcome, {profile.display_name}</h1>
               {staff ? <StaffDashboard {...{ portal, busy, run, reload, notify, savePassword }} /> : <StaffMfa {...{ busy, run, reload }} />}
-            </section>
-          )}
-          {!mandatory && profile?.active && profile.role === 'client' && (
-            <section>
-              <h2>Account security</h2>
-              <PasswordForm key="account" busy={busy} save={savePassword} />
             </section>
           )}
         </div>
