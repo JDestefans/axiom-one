@@ -535,8 +535,9 @@ try {
   await fill('Goal', 'Synthetic goal');
   await fill('How will you measure success?', 'Synthetic metric');
   await save();
-  await page.getByLabel('Status', { exact: true }).selectOption('active');
-  await page.waitForFunction(() => document.querySelector('[aria-label=Status]')?.value === 'active');
+  const goalStatus=page.getByRole('article').filter({hasText:'Synthetic goal'}).getByLabel('Status',{exact:true});
+  await goalStatus.selectOption('active');
+  assert.equal(await goalStatus.inputValue(),'active');
 
   await open('PROTOCOL');
   await page.getByText('Adherence and outcomes', { exact: true }).click();
