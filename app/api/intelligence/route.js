@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { boundedRequest, composeResponse, localSafetyTopic, requestTopic } from '../../guide/model.mjs';
 import { guideAuthorization, loadGuideContext } from '../../guide/context.mjs';
-import { chooseTemplate, providerConfig } from '../../guide/provider.mjs';
+import { chooseTemplate, providerConfig, restrictClaudePilot } from '../../guide/provider.mjs';
 import { PROMPT_VERSION } from '../../guide/prompts.mjs';
 import { dateShift,portfolioOrder,priorityReasons } from '../../core/model.mjs';
 
@@ -90,7 +90,7 @@ export async function POST(request) {
       mode=conversation.data.mode;
     }
     const topic=requestTopic(input,mode);
-    let provider=localSafetyTopic(topic) ? {kind:'synthetic',model:'rules-v1'} : providerConfig(process.env);
+    let provider=localSafetyTopic(topic) ? {kind:'synthetic',model:'rules-v1'} : restrictClaudePilot(providerConfig(process.env),process.env,verified.data.user.id,clientId,service);
     let reservation=await db.rpc('guide_reserve',{target:clientId,service_name:service,provider_name:provider.kind});
     if (reservation.error?.code==='P0003' && provider.kind!=='synthetic') {
       provider={kind:'synthetic',model:'rules-v1'};

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { boundedRequest, composeResponse, requestTopic, validateProviderOutput } from '../app/guide/model.mjs';
-import { chooseTemplate, providerConfig } from '../app/guide/provider.mjs';
+import { chooseTemplate, providerConfig, restrictClaudePilot } from '../app/guide/provider.mjs';
 import { loadGuideContext } from '../app/guide/context.mjs';
 
 const id='e1400000-0000-4000-8000-000000000001';
@@ -78,4 +78,34 @@ test('urgent symptoms and unsafe restriction receive local guidance without clie
   assert.deepEqual(response.facts,[]);
   assert.equal(response.proposal,null);
   assert.match(composeResponse(restriction).interpretation,/licensed healthcare professional/);
+});
+
+test('Claude uses the shared GUIDE and CORE template boundary and fails closed',async()=>{
+  const env={AXIOM_AI_PROVIDER:'anthropic',AXIOM_AI_MODEL:'claude-test',ANTHROPIC_API_KEY:'fixture'};
+  assert.equal(providerConfig(env).kind,'synthetic');
+  const config=providerConfig({...env,AXIOM_AI_ENABLE_PAID:'true'});
+  for(const [service,topic] of [['guide','nutrition'],['core','case_summary']]){
+    const result=await chooseTemplate(config,service,topic,async(url,request)=>{
+      assert.equal(url,'https://api.anthropic.com/v1/messages');
+      assert.equal(request.headers['x-api-key'],'fixture');
+      const payload=JSON.parse(request.body);
+      assert.deepEqual(payload.messages,[{role:'user',content:JSON.stringify({allowed_topic:topic})}]);
+      assert.equal(payload.tool_choice.name,'select_template');
+      return {ok:true,json:async()=>({stop_reason:'tool_use',content:[{type:'tool_use',name:'select_template',input:{topic}}]})};
+    });
+    assert.equal(result.provider,'anthropic');
+  }
+  const invalid=await chooseTemplate(config,'guide','nutrition',async()=>({ok:true,json:async()=>({
+    stop_reason:'tool_use',content:[{type:'tool_use',name:'select_template',input:{topic:'case_summary'}}],
+  })}));
+  assert.equal(invalid.provider,'fallback');
+});
+
+test('Claude pilot permits only the authenticated preview client',()=>{
+  const config={kind:'anthropic'};
+  const env={VERCEL_ENV:'preview',AXIOM_CLAUDE_TEST_CLIENT_ID:'test-id'};
+  assert.equal(restrictClaudePilot(config,env,'test-id','test-id','guide').kind,'anthropic');
+  assert.equal(restrictClaudePilot(config,env,'other','test-id','guide').kind,'synthetic');
+  assert.equal(restrictClaudePilot(config,env,'test-id','test-id','core').kind,'synthetic');
+  assert.equal(restrictClaudePilot(config,{...env,VERCEL_ENV:'production'},'test-id','test-id','guide').kind,'synthetic');
 });

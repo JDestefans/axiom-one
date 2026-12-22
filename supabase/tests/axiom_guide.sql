@@ -34,6 +34,10 @@ do $$ begin
     perform public.guide_reserve(auth.uid(),'guide','openai-compatible');
     raise exception 'Remote provider exceeded zero spending budget';
   exception when sqlstate 'P0003' then null; end;
+  begin
+    perform public.guide_reserve(auth.uid(),'guide','anthropic');
+    raise exception 'Claude exceeded zero spending budget';
+  exception when sqlstate 'P0003' then null; end;
   for i in 1..4 loop
     perform public.guide_reserve(auth.uid(),'guide','synthetic');
   end loop;
