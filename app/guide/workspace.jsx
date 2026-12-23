@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, unwrap } from '../supabase';
 import { Feedback, RecordState, useRows, useSave } from '../intelligence/records';
-import { localDate } from '../intelligence/model.mjs';
+import { intakeConversationPrompt, intakeConversationTopics, localDate } from '../intelligence/model.mjs';
 import { GUIDE_TOPICS } from './model.mjs';
 import { ConsultantGuidance } from '../core/workspace';
 
@@ -10,9 +10,9 @@ const habits = {
   journal:'Write a brief wellness reflection',
 };
 
-export default function GuideWorkspace({ clientId, staffId }) {
+export default function GuideWorkspace({ clientId, staffId, onOpenIntake }) {
   if (staffId) return <SharedSummaries clientId={clientId} />;
-  return <PrivateGuide clientId={clientId} />;
+  return <PrivateGuide clientId={clientId} onOpenIntake={onOpenIntake} />;
 }
 
 function SharedSummaries({clientId}) {
@@ -28,12 +28,16 @@ function SharedSummaries({clientId}) {
   </section>;
 }
 
-function PrivateGuide({clientId}) {
+function PrivateGuide({clientId,onOpenIntake}) {
   const consent=useRows(()=>db.from('guide_consents').select('guide_enabled,core_enabled').eq('client_id',clientId),
     `guide-consent:${clientId}`,{keepPrevious:true});
   const threads=useRows(()=>db.from('guide_conversations').select('id,title,mode,created_at').eq('client_id',clientId)
     .order('created_at',{ascending:false}).order('id'),`guide-threads:${clientId}`,{keepPrevious:true});
   const [selected,setSelected]=useState(null);
+  const [starter,setStarter]=useState(null);
+  const intake=useRows(()=>db.from('intake_assessments').select('priorities')
+    .eq('client_id',clientId).order('submitted_at',{ascending:false}).order('id',{ascending:false}),`guide-intake-topics:${clientId}`);
+  const topics=intakeConversationTopics(intake.rows[0]?.priorities);
   const [availability,setAvailability]=useState('Checking assistant availability…');
   const [usageSince]=useState(()=>new Date(Date.now()-86400000).toISOString());
   const usage=useRows(()=>db.from('guide_usage').select('id,created_at').eq('actor_id',clientId).gte('created_at',usageSince)
@@ -64,11 +68,12 @@ function PrivateGuide({clientId}) {
     },allowed?'Consent saved.':'Consent revoked.');
   }
 
-  function create(mode) {
+  function create(mode,topic) {
     void state.save(async()=>{
       const row=unwrap(await db.from('guide_conversations').insert({
-        client_id:clientId,mode,title:mode==='intake'?'Guided intake':'Wellness conversation',
+        client_id:clientId,mode,title:topic ?? (mode==='intake'?'Guided intake':'Wellness conversation'),
       }).select('id').single());
+      setStarter(topic ? { id:row.id, message:intakeConversationPrompt(topic) } : null);
       setSelected(row.id);
       threads.refresh();
     },'Private conversation created.');
@@ -98,15 +103,22 @@ function PrivateGuide({clientId}) {
     <Feedback status={state.status} />
     {enabled && <div className="actions">
       <button disabled={state.busy} onClick={()=>create('chat')}>New conversation</button>
-      <button disabled={!enabled||state.busy} onClick={()=>create('intake')}>Start guided intake</button>
+      <button disabled={!enabled||state.busy} onClick={onOpenIntake ?? (()=>create('intake'))}>Start guided intake</button>
     </div>}
+    {topics.length>0 && <section aria-label="Intake conversation topics">
+      <h4>Explore recommendations from your intake</h4>
+      <p>Choose a topic to open a private conversation. Review and send the starter question when you’re ready.</p>
+      {!enabled && <p>Enable GUIDE to start a conversation.</p>}
+      <div className="actions">{topics.map(topic=><button key={topic} disabled={!enabled||state.busy}
+        onClick={()=>create('chat',topic)}>{topic}</button>)}</div>
+    </section>}
     {threads.rows.length>0 && <label>Conversation history
       <select aria-label="Conversation history" value={active?.id??''} onChange={event=>setSelected(event.target.value)}>
         {threads.rows.map(row=><option key={row.id} value={row.id}>{row.title} · {new Date(row.created_at).toLocaleString()}</option>)}
       </select>
     </label>}
     <RecordState state={threads} empty="No private conversations yet." />
-    {active&&<Conversation key={active.id} clientId={clientId} thread={active} enabled={enabled} onDelete={()=>{setSelected(null);threads.refresh();}} />}
+    {active&&<Conversation key={active.id} clientId={clientId} thread={active} enabled={enabled} initialMessage={starter?.id===active.id ? starter.message : ''} onDelete={()=>{setSelected(null);threads.refresh();}} />}
   </section>;
 }
 
@@ -133,8 +145,8 @@ function TurnResponse({response,enabled,propose}) {
   </>;
 }
 
-function Conversation({clientId,thread,enabled,onDelete}) {
-  const [message,setMessage]=useState('');
+function Conversation({clientId,thread,enabled,onDelete,initialMessage}) {
+  const [message,setMessage]=useState(initialMessage);
   const [draftKind,setDraftKind]=useState(null);
   const [sharing,setSharing]=useState(false);
   const [reply,setReply]=useState(null);
