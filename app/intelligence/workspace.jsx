@@ -150,7 +150,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
             </button>)}
           </nav>}
       {!staff && panel==='goal-picker' && <GoalPicker clientId={clientId} onSaved={()=>openPanel('overview')} />}
-      {panel === 'intake' && <Assessments clientId={clientId} staff={staff} onNext={()=>openPanel('journey')} />}
+      {panel === 'intake' && <Assessments clientId={clientId} staff={staff} onNext={openPanel} />}
       {panel === 'optimization' && <Assessments key="optimization" clientId={clientId} staff={staff} optimization />}
       {panel === 'messages' && <Messages clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
       {panel === 'bio' && <BioWorkspace clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true}
@@ -159,7 +159,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         key={fuelView} initialView={fuelView} />}
       {panel === 'core' && staff && <CoreWorkspace clientId={clientId} staffId={staffId} openClient={openClient}
         initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
-      {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} />}
+      {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} onOpenIntake={()=>openPanel('intake')} />}
       {panel === 'photos' && !staff && <Photos clientId={clientId} />}
       {!['overview', 'journey', 'goal-picker', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
