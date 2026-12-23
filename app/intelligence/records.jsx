@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, unwrap } from '../supabase';
 import { sections } from './sections';
-import { domains, intakeSteps, localDate, nextIntakeStep, ratingLabels, summarizeRatings } from './model.mjs';
+import { intakeChoices, intakeConversationTopics, domains, intakeSteps, localDate, nextIntakeStep, ratingLabels, summarizeRatings } from './model.mjs';
 
 const PAGE_SIZE = 20;
 
@@ -213,23 +213,19 @@ function ProtocolActivity(props) {
   );
 }
 
-const intakeHelp = {
-  priorities: 'Start with one change you want to work toward. Your coach can help you narrow it down.',
-  routines: 'A few details about meals, activity, sleep or work help your coach suggest a plan that fits your day.',
-  barriers: 'Think about timing, access or anything that has made this change difficult before.',
-  support: 'You can share communication or accessibility preferences, or skip this question.',
-};
-
 function GuidedIntake({clientId,onSubmit,onNext}) {
   const draft=useRows(()=>db.from('journey_intake_drafts').select('priorities,routines,barriers,support')
     .eq('client_id',clientId), `intake-draft:${clientId}`);
   const [local,setLocal]=useState(null);
   const [revisit,setRevisit]=useState(null);
   const [submitted,setSubmitted]=useState(false);
+  const [choiceError,setChoiceError]=useState(false);
   const {busy,save,status}=useSave();
   const answers=local ?? Object.fromEntries(Object.entries(draft.rows[0] ?? {}).filter(([,value])=>value!=null));
   const step=nextIntakeStep(answers);
   const answered=Object.keys(answers).length;
+  const earlier=revisit?.key===step?.key ? (revisit?.value ?? '') : '';
+  const earlierLines=earlier.split('\n');
   if(draft.loading && local===null) return <p role="status">Loading your saved answers…</p>;
   function persist(next) {
     if(draft.error) { setLocal(next); return; }
@@ -245,7 +241,12 @@ function GuidedIntake({clientId,onSubmit,onNext}) {
     <h4>Intake complete</h4>
     <p role="status">Intake submitted. Open Journey to see the next step.</p>
     <p>Your coach can review your answers once you enable the applicable sharing permissions.</p>
-    {onNext && <button onClick={onNext}>Open your journey</button>}
+    {intakeConversationTopics(answers.priorities).length>0 && <>
+      <h5>Topics to discuss with GUIDE</h5>
+      <ul>{intakeConversationTopics(answers.priorities).map(topic=><li key={topic}>{topic}</li>)}</ul>
+      {onNext && <button onClick={()=>onNext('guide')}>Explore recommendations in GUIDE</button>}
+    </>}
+    {onNext && <button onClick={()=>onNext('journey')}>Open your journey</button>}
   </div>;
   return <div className="guided-intake">
     <span className="journey-tag">DISCOVER · {step ? `QUESTION ${answered+1} OF ${intakeSteps.length}` : 'REVIEW'}</span>
@@ -253,17 +254,35 @@ function GuidedIntake({clientId,onSubmit,onNext}) {
     {draft.error && <p role="status">Draft saving is unavailable. Keep this page open until you submit.</p>}
     {step ? <form key={step.key} onSubmit={event=>{
       event.preventDefault();
-      const value=String(new FormData(event.currentTarget).get('response')).trim();
-      if(value||!step.required) persist({...answers,[step.key]:value});
+      const data=new FormData(event.currentTarget);
+      const allowed=Object.values(intakeChoices[step.key]).flat();
+      const selected=data.getAll('choice').filter(value=>allowed.includes(value));
+      const note=String(data.get('other') ?? '').trim();
+      if(step.required && !selected.length && !note) { setChoiceError(true); return; }
+      setChoiceError(false);
+      persist({...answers,[step.key]:[
+        ...selected.map(value=>'• '+value), ...(note?[note]:[]),
+      ].join('\n')});
     }}>
-      <label>{step.label}<textarea name="response" rows={4} maxLength={2000} required={step.required}
-        aria-describedby="intake-help" defaultValue={revisit?.key===step.key ? revisit.value : undefined}/></label>
-      <p id="intake-help">{intakeHelp[step.key]}</p>
+      <fieldset>
+        <legend>{step.label}</legend>
+        <p>Select all that apply.</p>
+        {Object.entries(intakeChoices[step.key]).map(([group,options])=><div key={group}>
+          <h4>{group}</h4>
+          {options.map(option=><label className="check" key={option}>
+            <input type="checkbox" name="choice" value={option} defaultChecked={earlierLines.includes('• '+option)} />{option}
+          </label>)}
+        </div>)}
+      </fieldset>
+      <label>Something else (optional)<textarea name="other" rows={2} maxLength={500}
+        defaultValue={earlierLines.filter(line=>!line.startsWith('• ')).join('\n')} /></label>
+      {choiceError && <p role="alert">Select at least one option or add your own.</p>}
       <div className="actions">
         <button disabled={busy}>Continue</button>
         {!step.required && <button type="button" disabled={busy} onClick={()=>persist({...answers,[step.key]:''})}>Skip this question</button>}
         {answered>0 && <button type="button" disabled={busy} onClick={()=>{
           const next={...answers};
+          setChoiceError(false);
           const key=intakeSteps[answered-1].key;
           setRevisit({key,value:next[key]});
           delete next[key];
