@@ -202,7 +202,7 @@ function Conversation({clientId,thread,enabled,onDelete,initialMessage}) {
       </div>)}
     </div>
     <form onSubmit={event=>{event.preventDefault();send(message);}}>
-      <label>Message to GUIDE<textarea value={message} onChange={event=>setMessage(event.target.value)}
+      <label>Message to GUIDE<textarea aria-label="Message to GUIDE" value={message} onChange={event=>setMessage(event.target.value)}
         maxLength={1500} rows={3} required disabled={!enabled||busy} /></label>
       <button disabled={!enabled||busy}>{busy?'Working…':'Send to GUIDE'}</button>
     </form>
