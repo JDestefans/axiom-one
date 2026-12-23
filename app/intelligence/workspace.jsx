@@ -130,8 +130,8 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
           onClick={()=>openPanel(item.panels[0])}>{item.label}</button>)}
       </nav>}
       {staff ? <nav aria-label="Client intelligence" className="intelligence-nav">
-        {[...panels.filter(([key])=>!['relationship','photos'].includes(key)),['core','CORE']].map(([key,label])=>(
-          <button key={key} type="button" aria-pressed={key===panel} onClick={()=>openPanel(key)}>{label}</button>))}
+        {[...panels.filter(([key])=>key!=='relationship'),['core','CORE']].map(([key,label])=>(
+          <button key={key} type="button" aria-pressed={key===panel} onClick={()=>openPanel(key)}>{key==='photos'?'Shared photos':label}</button>))}
       </nav> : <>
         <h1 className="client-visually-hidden" ref={heading} tabIndex={-1}>{clientTools[panel]?.[0] ?? 'Client workspace'}</h1>
         {panel!==group.panels[0] && <button className="client-back" type="button"
@@ -160,13 +160,13 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {panel === 'core' && staff && <CoreWorkspace clientId={clientId} staffId={staffId} openClient={openClient}
         initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
       {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} onOpenIntake={()=>openPanel('intake')} />}
-      {panel === 'photos' && !staff && <Photos clientId={clientId} />}
+      {panel === 'photos' && <Photos clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
       {!['overview', 'journey', 'goal-picker', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}
       {!staff && panel==='profile' && (
         <section>
           <h3>Client intelligence sharing</h3>
-          <p>Your assigned consultant can see your client intelligence records and exchange messages with you when both sharing controls are enabled. Progress photos stay private.</p>
+          <p>Your assigned consultant can see your client intelligence records and exchange messages with you when both sharing controls are enabled. Photos start private and have their own sharing controls.</p>
           {!sharing && <p>Profile and goals sharing is currently disabled.</p>}
           {scope.error && <RecordState state={scope} />}
           <button disabled={busy || scope.loading || scope.error} onClick={toggleConsent}>

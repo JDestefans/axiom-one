@@ -84,6 +84,24 @@ function ActionList({data,clientId,openPanel}) {
   </section>;
 }
 
+function SetupChecklist({data,openPanel}) {
+  const intakeReady=!data.intake.loading && !data.intake.error && data.intake.rows.length>0;
+  const goalReady=!data.goals.loading && !data.goals.error && data.goals.rows.length>0;
+  const intakeState=data.intake.loading?'Checking':data.intake.error?'Unavailable':intakeReady?'Complete':'To do';
+  const goalState=data.goals.loading?'Checking':data.goals.error?'Unavailable':goalReady?'Saved':'To do';
+  const steps=<ol className="setup-checklist">
+    <li><strong>Required agreements</strong><span>Cleared for access</span><button onClick={()=>openPanel('profile')}>View agreements</button></li>
+    <li><strong>Coaching goal</strong><span>{goalState}</span>
+      {!goalReady && !data.goals.loading && <button onClick={()=>openPanel('goal-picker')}>Choose a coaching goal</button>}</li>
+    <li><strong>Guided intake</strong><span>{intakeState}</span>
+      {!intakeReady && !data.intake.loading && <button onClick={()=>openPanel('intake')}>Open guided intake</button>}</li>
+  </ol>;
+  return <section className="journey-section" aria-label="Getting started">
+    {intakeReady&&goalReady ? <details><summary>Getting started · complete</summary>{steps}</details>
+      : <><h3>Getting started</h3>{steps}</>}
+  </section>;
+}
+
 export default function JourneyWorkspace({clientId,displayName,panel,openPanel,openBaseline}) {
   const data=useJourney(clientId);
   const [phaseKey,phaseLabel,mission]=data.phase;
@@ -140,6 +158,7 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
         <button onClick={()=>openPanel('journey')}>View your journey</button>
       </div>
     </section>
+    <SetupChecklist data={data} openPanel={openPanel}/>
     <div className="journey-today">
       <div><ActionList {...{data,clientId,openPanel}} />
         {data.week.rows[0] && <section className="journey-section"><h3>Your next step from check-in</h3><p>{data.week.rows[0].next_step}</p></section>}</div>

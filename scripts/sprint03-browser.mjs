@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.12.0':'v0.8.5');
-const goalFirst=expectedVersion==='v0.12.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.13.0':'v0.8.5');
+const photoConsent=expectedVersion==='v0.13.0';
+const goalFirst=photoConsent || expectedVersion==='v0.12.0';
 const refresh=goalFirst || expectedVersion==='v0.11.0';
 const journey=refresh || expectedVersion==='v0.10.0';
 const apex=journey || expectedVersion==='v0.9.0';
@@ -569,6 +570,7 @@ try {
     name: 'synthetic.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMw7igHAAIkATPrnQvHAAAAAElFTkSuQmCC', 'base64'),
   });
+  if(photoConsent) await page.getByLabel('This image follows the photo rules.').check();
   await button('Upload private photo');
   await page.getByText('Photo uploaded.').waitFor().catch(async error => {
     console.error(await page.getByRole('alert').allTextContents());
@@ -679,6 +681,7 @@ try {
   await staff.getByRole('heading', { name: 'AXIOM//PROTOCOL' }).waitFor();
   await consultant.page.getByRole('heading', { name: 'Synthetic Client · Client dashboard' }).waitFor();
   assert.equal(await consultant.page.getByRole('button', { name: 'Private photos' }).count(), 0);
+  if(photoConsent) await consultant.page.getByRole('button',{name:'Shared photos',exact:true}).waitFor();
   await consultant.page.getByRole('button', { name: 'PROTOCOL', exact: true }).click();
   await consultant.page.getByLabel('Intervention title').fill('Synthetic staff plan');
   await consultant.page.getByLabel('Document an existing agreed plan').fill('Synthetic documentation');

@@ -206,3 +206,7 @@ textarea,select { color:var(--text); }
 .goal-shortcuts button { background:transparent; border:1px solid var(--border); color:var(--text); }
 .goal-review-note { font-size:.9rem; }
 .goal-picker h2 { font-size:clamp(1.65rem,5vw,2.6rem); letter-spacing:-.045em; margin:.3rem 0 .65rem; }
+.setup-checklist { display:grid; gap:.45rem; padding-inline-start:1.4rem; }
+.setup-checklist li { padding:.4rem 0; }
+.setup-checklist li span { display:inline-block; margin-inline:.6rem; color:var(--muted); }
+.setup-checklist li button { margin-block:.3rem; }

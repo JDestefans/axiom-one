@@ -73,6 +73,15 @@ export default function AgreementGate({children, profileTools, activation=false,
   </>;
   const renderWorkspace = typeof children === 'function';
   return <>
+    {(pending.length>0 || betaBlocked) && <section aria-label="Getting started">
+      <h2>Getting started</h2>
+      <p>Finish the account requirements below to unlock your intake.</p>
+      <ol>
+        {entry?.classification==='private_beta' && !entry.adult_confirmed && <li>Confirm your eligibility.</li>}
+        {pending.length>0 && <li>Review and accept the required agreements.</li>}
+        <li>Complete intake after your account opens.</li>
+      </ol>
+    </section>}
     {entry?.classification==='private_beta'&&betaBlocked&&<section aria-label="Private beta eligibility">
       <h2>Private beta enrollment</h2>
       <p>Participation is voluntary and complimentary.</p>

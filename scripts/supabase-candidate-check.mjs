@@ -15,7 +15,7 @@ create table auth.users(id uuid primary key,email text,email_confirmed_at timest
 -- Storage metadata stand-in. Application migrations are responsible for all policies.
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-create table storage.objects(bucket_id text references storage.buckets(id),name text,primary key(bucket_id,name));
+create table storage.objects(id uuid not null unique default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,primary key(bucket_id,name));
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name,'/'))[1:cardinality(string_to_array(name,'/'))-1]
 $$;
