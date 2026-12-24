@@ -110,13 +110,20 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     Math.max(1,(Date.parse(data.day)-Date.parse(current.starts_on))/86400000+1));
   const review=data.phasesState.rows[0]?.review_on;
   const stats=data.totals.rows[0];
-  const currentGoal=data.goals.rows.find(goal=>pathForGoal(goal)) ?? data.goals.rows[0];
-  const path=pathForGoal(currentGoal);
-  const firstStepRecorded=path && (path.record==='totals'
-    ? data.totals.rows.some(row=>Number(row.kcal)>0 || Number(row.water_ml)>0)
-    : data[path.record].rows.length>0);
-  const nextStep = !currentGoal ? ['Choose your goal','goal-picker']
-    : path && !firstStepRecorded ? [path.action,path.destination]
+  const actions=new Map();
+  for(const goal of data.goals.rows) {
+    const path=pathForGoal(goal);
+    if(!path) continue;
+    const records=data[path.record].rows;
+    const recorded=path.record==='totals'
+      ? records.some(row=>Number(row.kcal)>0 || Number(row.water_ml)>0)
+      : records.length>0;
+    if(recorded) continue;
+    const existing=actions.get(path.destination);
+    if(existing) existing.goals.push(goal.title);
+    else actions.set(path.destination,{label:path.action,goals:[goal.title]});
+  }
+  const nextStep = !data.goals.rows.length ? ['Choose your goals','goal-picker']
     : !data.intake.rows.length ? ['Continue your intake','intake']
     : ['Review your plan','journey'];
   if(panel==='relationship') return <div className="journey-space">
@@ -141,15 +148,24 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     <section className="journey-hero">
       <span className="journey-tag">{phaseLabel}{phaseKey==='establish' && baselineDay && current.action!=='review' ? ` · Day ${baselineDay}` : current?.action==='review'?' · Awaiting baseline review':''}</span>
       <h2>Today, {displayName || 'welcome back'}</h2>
-      <p>{currentGoal ? `Your goal · ${currentGoal.title}` : mission}</p>
-      {path && currentGoal.status==='proposed' && <p className="goal-review-note">Saved for coach review. You can start with the suggested log today.</p>}
+      {data.goals.rows.length ? <>
+        <h3>Your goals</h3>
+        <ul>{data.goals.rows.map(goal=><li key={goal.id}>{goal.title}{goal.status==='proposed'?' · For coach review':''}</li>)}</ul>
+        {data.goals.more && <button onClick={data.goals.loadMore}>Show more goals</button>}
+        <button className="client-back" onClick={()=>openPanel('goal-picker')}>Add goals</button>
+      </> : <p>{mission}</p>}
       <div className="goal-next">
-        <h3>Your next step</h3>
+        <h3>Your next steps</h3>
         {data.goals.loading ? <p role="status">Loading your goal…</p> : <>
           {data.goals.error && <p role="status">Your saved goal is unavailable right now.</p>}
-          <button onClick={()=>openPanel(data.goals.error?'journey':nextStep[1])}>
+          {!data.goals.error && actions.size>0 ? <ul className="setup-checklist">
+            {[...actions].map(([destination,action])=><li key={destination}>
+              <button onClick={()=>openPanel(destination)}>{action.goals.length>1 && destination==='wellness' ? 'Log one wellness check-in' : action.label}</button>
+              <p>Supports {action.goals.join(' and ')}.</p>
+            </li>)}
+          </ul> : <button onClick={()=>openPanel(data.goals.error?'journey':nextStep[1])}>
             {data.goals.error?'Open your journey':nextStep[0]}
-          </button>
+          </button>}
         </>}
       </div>
       <div className="client-quick-actions goal-shortcuts">

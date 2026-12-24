@@ -34,8 +34,8 @@ function Summary({ clientId, openPanel }) {
       <h3>Client dashboard</h3>
       <div className="intelligence-grid">
         <article><h4>VECTOR goals</h4>
-          {active.rows.slice(0, 3).map(goal => <p key={goal.id}>{goal.title} · {goal.status}</p>)}
-          {active.loading || active.error || !active.rows.length ? <RecordState state={active} empty="No proposed or active goals." /> : null}
+          {active.rows.map(goal => <p key={goal.id}>{goal.title} · {goal.status}</p>)}
+          {active.loading || active.error || active.more || !active.rows.length ? <RecordState state={active} empty="No proposed or active goals." /> : null}
         </article>
         <article><h4>Latest wellness entry</h4>
           {mostRecentDay

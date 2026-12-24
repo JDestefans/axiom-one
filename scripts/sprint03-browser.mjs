@@ -349,6 +349,10 @@ async function session(staff) {
         });
         return route.fulfill({ status: 201, headers: replies });
       }
+      if(model==='vector_goals' && Array.isArray(data)){
+        for(const item of data) rows[model].unshift({...item,id:`vector-goals-${rows[model].length}`,status:'proposed'});
+        return route.fulfill({status:201,headers:replies});
+      }
       if (model === 'fuel_entries' && Array.isArray(data)) {
         for (const item of data) rows[model].unshift({ ...item, id: `fuel-entry-${rows[model].length}` });
         return route.fulfill({ status:201, headers:replies });
@@ -482,20 +486,19 @@ const save = async (name = 'Save entry') => {
 try {
   if(goalFirst){
     await open('Overview');
-    await button('Choose your goal');
+    await button('Choose your goals');
     await page.getByRole('heading',{name:'What do you want to work on?'}).waitFor();
+    await page.getByRole('checkbox',{name:/Cognitive function/}).check();
+    await page.getByRole('checkbox',{name:/Stress reduction/}).check();
     await captureAcceptance(page,'choose-goal');
-    for(const title of ['Weight loss','Muscle building','Cognitive function','Stress reduction']){
-      await page.getByRole('button',{name:new RegExp('^'+title)}).click();
-      await page.getByRole('heading',{name:title,exact:true}).waitFor();
-      if(title!=='Stress reduction') await button('← Change goal');
-    }
-    await button('Confirm goal');
-    await page.getByText('Your goal · Stress reduction').waitFor();
-    await button('Log a stress and recovery check-in');
+    await button('Review goals');
+    await page.getByRole('heading',{name:'Stress reduction',exact:true}).waitFor();
+    await button('Save goals');
+    await page.getByText('Supports Cognitive function and Stress reduction.').waitFor();
+    await button('Log one wellness check-in');
     await page.getByRole('heading',{name:'Daily wellness'}).waitFor();
     await page.goBack();
-    await page.getByText('Your goal · Stress reduction').waitFor();
+    await page.getByText('Supports Cognitive function and Stress reduction.').waitFor();
   }
   await open('Profile');
   await fill('Preferred name', 'Synthetic Name');

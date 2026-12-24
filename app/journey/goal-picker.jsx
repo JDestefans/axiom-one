@@ -4,31 +4,49 @@ import { Feedback, useSave } from '../intelligence/records';
 import { goalPaths } from './goal-paths.mjs';
 
 export default function GoalPicker({clientId,onSaved}) {
-  const [choice,setChoice]=useState(null);
+  const [selected,setSelected]=useState([]);
+  const [review,setReview]=useState(false);
   const {busy,save,status}=useSave();
-  if(choice) return <section className="goal-picker">
-    <button className="client-back" disabled={busy} onClick={()=>setChoice(null)}>← Change goal</button>
-    <h2>{choice.title}</h2>
-    <p>{choice.description}</p>
-    <h3>Your first step</h3><p>{choice.action}.</p>
-    <h3>What you’ll review with your coach</h3><p>{choice.measure}</p>
-    <Feedback status={status}/>
-    <button disabled={busy} onClick={()=>void save(async()=>{
-      const existing=unwrap(await db.from('vector_goals').select('id').eq('client_id',clientId)
-        .eq('title',choice.title).in('status',['active','proposed']).limit(1));
-      if(!existing.length) unwrap(await db.from('vector_goals').insert({
+  const choices=goalPaths.filter(path=>selected.includes(path.id));
+
+  function confirm() {
+    void save(async()=>{
+      const existing=unwrap(await db.from('vector_goals').select('title').eq('client_id',clientId)
+        .in('title',choices.map(choice=>choice.title)).in('status',['active','proposed']));
+      const titles=new Set(existing.map(row=>row.title));
+      const additions=choices.filter(choice=>!titles.has(choice.title)).map(choice=>({
         client_id:clientId,title:choice.title,success_measure:choice.measure,
       }));
+      if(additions.length) unwrap(await db.from('vector_goals').insert(additions));
       onSaved();
-    })}>Confirm goal</button>
+    });
+  }
+
+  if(review) return <section className="goal-picker">
+    <button className="client-back" disabled={busy} onClick={()=>setReview(false)}>← Change goals</button>
+    <h2>Review your goals</h2>
+    {choices.map(choice=><article key={choice.id}>
+      <h3>{choice.title}</h3>
+      <p>{choice.action}. {choice.measure}</p>
+    </article>)}
+    <Feedback status={status}/>
+    <button disabled={busy} onClick={confirm}>Save goals</button>
   </section>;
+
   return <section className="goal-picker">
     <h2>What do you want to work on?</h2>
-    <p>Pick a starting goal. You’ll review it and see your first step before saving.</p>
-    <div className="client-tool-list">
-      {goalPaths.map(path=><button key={path.id} onClick={()=>setChoice(path)}>
-        <strong>{path.title}</strong><span>{path.description}</span><span aria-hidden="true">→</span>
-      </button>)}
-    </div>
+    <p>Choose all the goals you want to work on together.</p>
+    <fieldset>
+      <legend>Coaching goals</legend>
+      {goalPaths.map(path=><label key={path.id} className="check">
+        <input type="checkbox" checked={selected.includes(path.id)}
+          onChange={event=>{
+            const checked=event.target.checked;
+            setSelected(previous=>checked ? [...previous,path.id] : previous.filter(id=>id!==path.id));
+          }} />
+        <span><strong>{path.title}</strong><br/>{path.description}</span>
+      </label>)}
+    </fieldset>
+    <button disabled={!choices.length} onClick={()=>setReview(true)}>Review goals</button>
   </section>;
 }
