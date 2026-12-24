@@ -1,7 +1,7 @@
 export const clientSections = [
   { key:'today', label:'Today', panels:['overview'] },
-  { key:'journey', label:'Journey', panels:['journey','goal-picker','intake','wellness','fuel','protocol','weekly'] },
-  { key:'guide', label:'GUIDE', panels:['guide'] },
+  { key:'journey', label:'Plan', panels:['journey','goal-picker','intake','wellness','fuel','protocol','weekly'] },
+  { key:'guide', label:'Ask', panels:['guide'] },
   { key:'progress', label:'Progress', panels:['vector','optimization','bio','measurements','photos'] },
   { key:'coach', label:'Coach', panels:['relationship','messages','profile'] },
 ];
@@ -19,7 +19,7 @@ export const clientTools = {
   fuel:['Food & water','Log meals and hydration, or review your nutrition plan.'],
   protocol:['Routines','Review documented routines and add an update.'],
   weekly:['Weekly reflection','Share a win, a challenge and your next step.'],
-  guide:['GUIDE','Ask a question or prepare for a coach review.'],
+  guide:['Ask GUIDE','Ask a question or prepare for a coach review.'],
   vector:['Goals','Review what you’re working toward.'],
   optimization:['Wellness profile','Reflect on how you feel across key areas.'],
   bio:['Lab results','Review your results and see changes over time.'],

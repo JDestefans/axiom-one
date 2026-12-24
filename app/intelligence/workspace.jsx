@@ -58,6 +58,23 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
   const staff = Boolean(staffId);
   const heading = useRef(null);
   const moved = useRef(false);
+  const [largeText,setLargeText]=useState(false);
+  useEffect(()=>{
+    if(staff) return;
+    try { setLargeText(window.localStorage.getItem('axiom:text-size')==='large'); }
+    catch { /* The device may disable local storage. */ }
+  },[staff]);
+  useEffect(()=>{
+    if(staff || !largeText) return;
+    document.documentElement.dataset.axiomText='large';
+    return ()=>{delete document.documentElement.dataset.axiomText;};
+  },[largeText,staff]);
+  function chooseTextSize(event) {
+    const enabled=event.target.checked;
+    setLargeText(enabled);
+    try { window.localStorage.setItem('axiom:text-size',enabled?'large':'standard'); }
+    catch { /* The preference remains active for this session. */ }
+  }
   useEffect(()=>{
     if(staff) return;
     function restore() {
@@ -126,7 +143,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         <button type="button" onClick={()=>openPanel('profile')} aria-current={panel==='profile'?'page':undefined}>Account</button>
       </div>}
       {!staff&&<nav aria-label="Client sections" className="client-primary">
-        {clientSections.map(item=><button key={item.key} type="button" aria-pressed={item.key===group.key}
+        {clientSections.map(item=><button key={item.key} type="button" aria-pressed={item.key===group.key} aria-current={item.key===group.key?'page':undefined}
           onClick={()=>openPanel(item.panels[0])}>{item.label}</button>)}
       </nav>}
       {staff ? <nav aria-label="Client intelligence" className="intelligence-nav">
@@ -175,7 +192,13 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
           <Feedback status={status} />
         </section>
       )}
-      {!staff && panel==='profile' && accountTools}
+      {!staff && panel==='profile' && <>
+        <section aria-label="Display settings">
+          <h2>Display</h2>
+          <label className="check"><input type="checkbox" checked={largeText} onChange={chooseTextSize}/>Use larger text</label>
+        </section>
+        {accountTools}
+      </>}
     </div>
   );
 }

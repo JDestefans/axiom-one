@@ -164,14 +164,14 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
               <p>Supports {action.goals.join(' and ')}.</p>
             </li>)}
           </ul> : <button onClick={()=>openPanel(data.goals.error?'journey':nextStep[1])}>
-            {data.goals.error?'Open your journey':nextStep[0]}
+            {data.goals.error?'Open your plan':nextStep[0]}
           </button>}
         </>}
       </div>
       <div className="client-quick-actions goal-shortcuts">
         <button onClick={()=>openPanel('wellness')}>Daily check-in</button>
         <button onClick={()=>openPanel('fuel')}>Log food or water</button>
-        <button onClick={()=>openPanel('journey')}>View your journey</button>
+        <button onClick={()=>openPanel('journey')}>View your plan</button>
       </div>
     </section>
     <SetupChecklist data={data} openPanel={openPanel}/>

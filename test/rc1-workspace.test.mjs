@@ -4,7 +4,7 @@ import {clientSections,sectionForPanel} from '../app/intelligence/navigation.mjs
 import {reportTemplates} from '../app/core/reports.mjs';
 
 test('the client sections cover every existing workspace panel once',()=>{
-  assert.deepEqual(clientSections.map(section=>section.label),['Today','Journey','GUIDE','Progress','Coach']);
+  assert.deepEqual(clientSections.map(section=>section.label),['Today','Plan','Ask','Progress','Coach']);
   const panels=clientSections.flatMap(section=>section.panels);
   assert.equal(panels.length,new Set(panels).size);
   assert.equal(panels.length,17);

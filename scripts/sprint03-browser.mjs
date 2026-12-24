@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.13.0':'v0.8.5');
-const photoConsent=expectedVersion==='v0.13.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.14.0':'v0.8.5');
+const readable=expectedVersion==='v0.14.0';
+const photoConsent=readable || expectedVersion==='v0.13.0';
 const goalFirst=photoConsent || expectedVersion==='v0.12.0';
 const refresh=goalFirst || expectedVersion==='v0.11.0';
 const journey=refresh || expectedVersion==='v0.10.0';
@@ -454,7 +455,7 @@ async function open(name) {
       'Weekly check-ins':['Journey','Weekly reflection'], FUEL:['Journey','Food & water'],
     };
     const [section,tool]=shortcuts[name];
-    await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:section,exact:true}).click();
+    await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:readable ? ({Journey:'Plan',GUIDE:'Ask'}[section]??section) : section,exact:true}).click();
     if(tool) await page.getByRole('navigation',{name:'Client intelligence'}).getByRole('button',{name:new RegExp('^'+tool)}).click();
     return;
   }
@@ -499,6 +500,18 @@ try {
     await page.getByRole('heading',{name:'Daily wellness'}).waitFor();
     await page.goBack();
     await page.getByText(/^Supports (Cognitive function and Stress reduction|Stress reduction and Cognitive function)\.$/).waitFor();
+  }
+  if(readable){
+    await open('Profile');
+    await page.getByLabel('Use larger text').check();
+    await page.waitForFunction(()=>document.documentElement.dataset.axiomText==='large');
+    await page.setViewportSize({width:320,height:740});
+    await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:'Today',exact:true}).click();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await page.getByRole('navigation',{name:'Client sections'}).getByRole('button',{name:'Today'}).getAttribute('aria-current'),'page');
+    await open('Profile');
+    await page.getByLabel('Use larger text').uncheck();
+    await page.setViewportSize({width:390,height:844});
   }
   await open('Profile');
   await fill('Preferred name', 'Synthetic Name');
@@ -656,7 +669,7 @@ try {
   await captureAcceptance(page,'client-today',page.getByRole('heading',{name:journey?'Today, Synthetic Client':'Today’s priorities'}));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if(journey) {
-    await button('View your journey');
+    await button(readable?'View your plan':'View your journey');
     await page.getByRole('heading',{name:'Your path'}).waitFor();
     await captureAcceptance(page,'client-journey',page.getByRole('heading',{name:'Your path'}));
     await staff.getByText('Assign an action',{exact:true}).click();
