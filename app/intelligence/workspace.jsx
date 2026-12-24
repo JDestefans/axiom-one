@@ -9,6 +9,7 @@ import FuelWorkspace from '../fuel/workspace';
 import GuideWorkspace from '../guide/workspace';
 import CoreWorkspace from '../core/workspace';
 import Photos from './photos';
+import WeeklyReview from './weekly-review';
 import { Assessments, Feedback, RecordState, Records, useRows, useSave } from './records';
 
 const panels = [
@@ -218,6 +219,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {panel === 'core' && staff && <CoreWorkspace clientId={clientId} staffId={staffId} openClient={openClient}
         initialView={initialPanel.startsWith('core-') ? initialPanel.slice(5) : 'case'} />}
       {panel === 'guide' && <GuideWorkspace clientId={clientId} staffId={staffId} onOpenIntake={()=>openPanel('intake')} />}
+      {panel === 'weekly' && <WeeklyReview clientId={clientId} staffId={staffId} openMessages={()=>openPanel('messages')}/> }
       {panel === 'photos' && <Photos clientId={clientId} staffId={staffId} sharing={sharing && signedConsent?.granted === true} />}
       {!['overview', 'journey', 'goal-picker', 'relationship', 'intake', 'optimization', 'messages', 'photos', 'bio', 'fuel', 'guide', 'core'].includes(panel) &&
         <Records key={panel} kind={panel} clientId={clientId} staff={staff} />}

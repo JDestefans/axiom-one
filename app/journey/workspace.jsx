@@ -177,7 +177,8 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     <SetupChecklist data={data} openPanel={openPanel}/>
     <div className="journey-today">
       <div><ActionList {...{data,clientId,openPanel}} />
-        {data.week.rows[0] && <section className="journey-section"><h3>Your next step from check-in</h3><p>{data.week.rows[0].next_step}</p></section>}</div>
+        {data.week.rows[0] && <section className="journey-section"><h3>Your next step from check-in</h3><p>{data.week.rows[0].next_step}</p>
+          <button onClick={()=>openPanel('weekly')}>Open weekly review</button></section>}</div>
       <aside className="journey-aside">
         <section className="journey-section"><h3>Food and hydration today</h3>
           {stats ? <dl className="journey-nutrition">

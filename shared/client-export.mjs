@@ -28,6 +28,7 @@ const collections = {
 };
 
 const journeyCollections = {
+  weekly_coach_reviews:['id','id,week_of,consultant_id,observation,proposed_action,created_at,weekly_review_responses(decision,created_at)'],
   journey_intake_drafts:['client_id','priorities,routines,barriers,support'],
   journey_transitions:['id','phase,rationale,review_on,created_at'],
   journey_assignments:['id','title,purpose,criteria,due_on,destination,priority,created_at'],

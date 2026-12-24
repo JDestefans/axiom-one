@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.14.1':'v0.8.5');
-const tour=expectedVersion==='v0.14.1';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.15.0':'v0.8.5');
+const weeklyReview=expectedVersion==='v0.15.0';
+const tour=weeklyReview || expectedVersion==='v0.14.1';
 const readable=tour || expectedVersion==='v0.14.0';
 const photoConsent=readable || expectedVersion==='v0.13.0';
 const goalFirst=photoConsent || expectedVersion==='v0.12.0';
@@ -334,6 +335,11 @@ async function session(staff) {
         : value.startsWith('lt.') ? String(row[key]) < value.slice(3) : true);
     if (staff && model.startsWith('fuel_') && model !== 'fuel_consents' && !rows.fuel_consents?.[0]?.granted) {
       return reply([]);
+    }
+    if(model==='weekly_coach_reviews' && req.method()==='GET'){
+      return reply(rows[model].filter(accepted).map(review=>({...review,
+        weekly_review_responses:(rows.weekly_review_responses??[]).filter(response=>response.review_id===review.id),
+      })));
     }
     if (model === 'fuel_plans' && req.method() === 'GET') {
       return reply(rows[model].filter(accepted).map(plan => ({ ...plan,
@@ -707,7 +713,20 @@ try {
   await coach.getByRole('link',{name:rc?'Review Queue':'Review queues'}).click();
   await staff.getByRole('button', { name: 'View check-ins (1)' }).click();
   await staff.getByRole('heading', { name: 'Weekly check-ins' }).waitFor();
-  await staff.getByText('Synthetic next step').waitFor();
+  if(weeklyReview){
+    const review=staff.getByRole('region',{name:'Weekly coach review'});
+    await review.getByText('Synthetic next step',{exact:true}).waitFor();
+    await review.getByLabel('Coach observation').fill('Synthetic coach noted a consistent routine.');
+    await review.getByLabel('Proposed next action').fill('Schedule two walks.');
+    staff.once('dialog',dialog=>dialog.accept());
+    await review.getByRole('button',{name:'Publish weekly review'}).click();
+    await review.getByText('Weekly review published.').waitFor();
+    await open('Weekly check-ins');
+    const clientReview=page.getByRole('region',{name:'Weekly coach review'});
+    await clientReview.getByText('Schedule two walks.').waitFor();
+    await clientReview.getByRole('button',{name:'Accept next action'}).click();
+    await clientReview.getByText('Client accepted this action.').waitFor();
+  } else await staff.getByText('Synthetic next step').waitFor();
   await staff.getByRole('button', { name: 'View messages (1)' }).click();
   await staff.getByText('Synthetic thread message').waitFor();
   await staff.getByRole('button', { name: 'View side-effect reports (1)' }).click();
