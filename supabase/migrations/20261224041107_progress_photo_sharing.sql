@@ -1,3 +1,18 @@
+create table axiom_private.progress_photo_pilot_clients (
+  client_id uuid primary key references public.profiles(id) on delete cascade
+);
+alter table axiom_private.progress_photo_pilot_clients enable row level security;
+revoke all on axiom_private.progress_photo_pilot_clients from public,anon,authenticated;
+create function axiom_private.is_progress_photo_pilot(target uuid) returns boolean
+language sql stable security definer set search_path=''
+as $$
+  select coalesce(axiom_private.can_read_client(target),false)
+    and axiom_private.membership_classification(target)='sandbox'
+    and exists(select 1 from axiom_private.progress_photo_pilot_clients p where p.client_id=target)
+$$;
+revoke all on function axiom_private.is_progress_photo_pilot(uuid) from public,anon,authenticated;
+grant execute on function axiom_private.is_progress_photo_pilot(uuid) to authenticated;
+
 create table public.progress_photo_shares (
   object_id uuid not null references storage.objects(id) on delete cascade,
   object_name text not null,
@@ -15,6 +30,7 @@ grant select,delete,insert(object_id,object_name,client_id,consultant_id)
 create policy progress_photo_share_read on public.progress_photo_shares for select to authenticated using (
   client_id = (select auth.uid()) and axiom_private.can_read_client(client_id)
   or consultant_id = (select auth.uid()) and axiom_private.is_staff() and axiom_private.can_read_intelligence(client_id)
+    and axiom_private.is_progress_photo_pilot(client_id)
 );
 -- Resolve the owner's object without re-entering its coach-read policy.
 create function axiom_private.owns_progress_photo(object_uuid uuid, object_path text) returns boolean
@@ -33,6 +49,7 @@ create policy progress_photo_share_add on public.progress_photo_shares for inser
     and a.consultant_id=progress_photo_shares.consultant_id and a.active)
   and exists (select 1 from public.sharing_consents c where c.client_id=progress_photo_shares.client_id and c.granted)
   and exists (select 1 from public.client_intelligence_consents c where c.client_id=progress_photo_shares.client_id and c.granted)
+  and axiom_private.is_progress_photo_pilot(client_id)
   and axiom_private.owns_progress_photo(object_id,object_name)
 );
 create policy progress_photo_share_remove on public.progress_photo_shares for delete to authenticated
@@ -45,7 +62,7 @@ as $$
   join public.profiles p on p.id=a.consultant_id
   where a.client_id=(select auth.uid()) and a.active
     and p.active and p.role in ('consultant','admin')
-    and axiom_private.can_read_client(a.client_id)
+    and axiom_private.is_progress_photo_pilot(a.client_id)
   order by p.display_name,p.id
 $$;
 revoke all on function public.progress_photo_coaches() from public,anon,authenticated;

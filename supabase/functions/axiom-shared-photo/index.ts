@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.89.0';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const allowedOrigins = (Deno.env.get('AXIOM_PHOTO_PORTAL_ORIGINS') ?? '').split(',').map(origin=>origin.trim()).filter(Boolean);
+const allowedOrigins = (Deno.env.get('AXIOM_PHOTO_PORTAL_ORIGINS') ?? 'https://axiom-one-claude-pilot.vercel.app').split(',').map(origin=>origin.trim()).filter(Boolean);
 const noSession = { persistSession:false, autoRefreshToken:false };
 
 Deno.serve(async request=>{

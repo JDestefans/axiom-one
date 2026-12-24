@@ -6,8 +6,9 @@ import { composeResponse, requestTopic } from '../app/guide/model.mjs';
 
 const origin = 'https://axiom-one-sable-nine.vercel.app';
 const local = process.env.AXIOM_LOCAL;
-const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.14.0':'v0.8.5');
-const readable=expectedVersion==='v0.14.0';
+const expectedVersion=process.env.AXIOM_EXPECT_VERSION??(local?'v0.14.1':'v0.8.5');
+const tour=expectedVersion==='v0.14.1';
+const readable=tour || expectedVersion==='v0.14.0';
 const photoConsent=readable || expectedVersion==='v0.13.0';
 const goalFirst=photoConsent || expectedVersion==='v0.12.0';
 const refresh=goalFirst || expectedVersion==='v0.11.0';
@@ -487,6 +488,22 @@ const save = async (name = 'Save entry') => {
 try {
   if(goalFirst){
     await open('Overview');
+    if(tour){
+      const walkthrough=page.getByRole('region',{name:'App tour'});
+      await walkthrough.getByRole('button',{name:'Start tour'}).click();
+      await walkthrough.getByRole('heading',{name:'Today'}).waitFor();
+      for(const heading of ['Plan','Ask','Progress','Coach']){
+        await walkthrough.getByRole('button',{name:'Next step'}).click();
+        await walkthrough.getByRole('heading',{name:heading}).waitFor();
+      }
+      await walkthrough.getByRole('button',{name:'Finish tour'}).click();
+      await walkthrough.waitFor({state:'hidden'});
+      await open('Profile');
+      await button('Replay app tour');
+      await walkthrough.getByRole('heading',{name:'Today'}).waitFor();
+      await walkthrough.getByRole('button',{name:'Skip tour'}).click();
+      await walkthrough.waitFor({state:'hidden'});
+    }
     await button('Choose your goals');
     await page.getByRole('heading',{name:'What do you want to work on?'}).waitFor();
     await page.getByRole('checkbox',{name:/Cognitive function/}).check();

@@ -16,6 +16,9 @@ insert into storage.objects(id,bucket_id,name) values
 ('e5100000-0000-4000-8000-000000000011','client-progress-private','e5100000-0000-4000-8000-000000000001/shared.jpg'),
 ('e5100000-0000-4000-8000-000000000012','client-progress-private','e5100000-0000-4000-8000-000000000001/private.jpg');
 
+insert into axiom_private.progress_photo_pilot_clients(client_id)
+values('e5100000-0000-4000-8000-000000000001');
+
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"e5100000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal2"}',true);
 do $$ begin

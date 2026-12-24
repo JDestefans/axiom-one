@@ -52,6 +52,33 @@ function Summary({ clientId, openPanel }) {
   );
 }
 
+const tourStops = [
+  ['Today','Start here. Check your next action, finish any setup steps, or log a quick update.'],
+  ['Plan','Choose your goals together, complete intake, and use the plan to find daily and weekly activities.'],
+  ['Ask','Use GUIDE to explore an intake topic or prepare a question for your coach. You choose when to send a message.'],
+  ['Progress','See your goals, measurements, and results over time. Photos start private and sharing is optional.'],
+  ['Coach','Send your coach an update or question and check for feedback. Account is at the top for privacy and agreements.'],
+];
+
+function ClientTour({step,setStep,finish}) {
+  const title=useRef(null);
+  useEffect(()=>{ if(step>=0) title.current?.focus({preventScroll:true}); },[step]);
+  if(step===null) return null;
+  const first=step===-1;
+  const current=tourStops[step];
+  return <section aria-label="App tour">
+    <h2 ref={title} tabIndex={-1}>{first?'Take a quick tour':current[0]}</h2>
+    {!first && <p>Step {step+1} of {tourStops.length}</p>}
+    <p>{first?'See where to start, what to log, and how to work with your coach.':current[1]}</p>
+    <div className="actions">
+      {step>0 && <button onClick={()=>setStep(step-1)}>Previous step</button>}
+      {step===tourStops.length-1 ? <button onClick={finish}>Finish tour</button>
+        : <button onClick={()=>setStep(step+1)}>{first?'Start tour':'Next step'}</button>}
+      <button className="client-back" onClick={finish}>Skip tour</button>
+    </div>
+  </section>;
+}
+
 export default function IntelligenceWorkspace({ clientId, staffId, sharing, initialPanel = 'overview', openClient, displayName, accountTools }) {
   const [fuelView,setFuelView]=useState(initialPanel.startsWith('fuel-') ? initialPanel.slice(5) : 'daily');
   const [panel, setPanel] = useState(initialPanel.startsWith('core-') ? 'core' : initialPanel === 'bio-reports' ? 'bio' : initialPanel.startsWith('fuel-') ? 'fuel' : initialPanel);
@@ -59,6 +86,19 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
   const heading = useRef(null);
   const moved = useRef(false);
   const [largeText,setLargeText]=useState(false);
+  const [tourStep,setTourStep]=useState(null);
+  const tourKey=`axiom:client-tour:v1:${clientId}`;
+  useEffect(()=>{
+    if(staff) return;
+    try { setTourStep(window.localStorage.getItem(tourKey)==='done'?null:-1); }
+    catch { setTourStep(-1); }
+  },[staff,tourKey]);
+  function finishTour() {
+    setTourStep(null);
+    try { window.localStorage.setItem(tourKey,'done'); }
+    catch { /* The dismissal remains active for this session. */ }
+    heading.current?.focus({preventScroll:true});
+  }
   useEffect(()=>{
     if(staff) return;
     try { setLargeText(window.localStorage.getItem('axiom:text-size')==='large'); }
@@ -156,6 +196,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
         {panel==='vector' && <h2 className="client-page-title">Your progress</h2>}
 
       </>}
+      {!staff && panel==='overview' && <ClientTour step={tourStep} setStep={setTourStep} finish={finishTour}/>}
       {staff && panel === 'overview' && <><CoachJourney clientId={clientId} openPanel={openPanel} /><Summary clientId={clientId} openPanel={openPanel} /></>}
       {staff && panel === 'journey' && <CoachJourney clientId={clientId} openPanel={openPanel} />}
       {!staff && ['overview','journey','relationship'].includes(panel) &&
@@ -195,6 +236,7 @@ export default function IntelligenceWorkspace({ clientId, staffId, sharing, init
       {!staff && panel==='profile' && <>
         <section aria-label="Display settings">
           <h2>Display</h2>
+          <button onClick={()=>{setTourStep(0);openPanel('overview');}}>Replay app tour</button>
           <label className="check"><input type="checkbox" checked={largeText} onChange={chooseTextSize}/>Use larger text</label>
         </section>
         {accountTools}
