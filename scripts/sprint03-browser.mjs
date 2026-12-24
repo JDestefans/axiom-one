@@ -726,6 +726,8 @@ try {
     await clientReview.getByText('Schedule two walks.').waitFor();
     await clientReview.getByRole('button',{name:'Accept next action'}).click();
     await clientReview.getByText('Client accepted this action.').waitFor();
+    await open('Overview');
+    await page.getByText('Agreed action · Schedule two walks.',{exact:true}).waitFor();
   } else await staff.getByText('Synthetic next step').waitFor();
   await staff.getByRole('button', { name: 'View messages (1)' }).click();
   await staff.getByText('Synthetic thread message').waitFor();

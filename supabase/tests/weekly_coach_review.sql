@@ -14,6 +14,8 @@ insert into public.client_intelligence_consents(client_id,granted) values
 ('e6100000-0000-4000-8000-000000000001',true);
 insert into public.weekly_checkins(client_id,week_of,wins,challenges,next_step) values
 ('e6100000-0000-4000-8000-000000000001','2026-12-07','Walked twice','Busy schedule','Plan ahead');
+insert into axiom_private.weekly_review_pilot_clients(client_id)
+values('e6100000-0000-4000-8000-000000000001');
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"e6100000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}',true);
 do $$ begin

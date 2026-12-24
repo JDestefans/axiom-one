@@ -4,4 +4,4 @@ A submitted weekly reflection anchors the review to its Monday date. In the coac
 
 The database requires an active assignment, coach MFA and current profile and coaching-record consent. Only the authoring coach and the client can read that review. Consent revocation ends future coach access. The client owns the response and the client export includes the review and response.
 
-Apply the new migration in an authorized environment before using the feature. Verify the cycle with a fictional client, including withdrawal of consent. When the schema is absent, the weekly reflection workflow remains available.
+The initial release uses an explicit sandbox client allowlist. Apply the migration before enabling accounts. Verify the cycle with a fictional client, including withdrawal of consent. When the schema is absent, the weekly reflection workflow remains available.

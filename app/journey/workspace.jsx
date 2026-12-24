@@ -33,9 +33,11 @@ function useJourney(clientId) {
   const measurements = useRows(()=>read('body_measurements','measured_on',clientId).eq('measured_on',day),`journey-measurements:${clientId}:${day}`);
   const weekStart = dateOffset(day,-((new Date(day+'T00:00:00Z').getUTCDay()+6)%7));
   const week = useRows(()=>read('weekly_checkins','week_of,next_step',clientId).eq('week_of',weekStart),`journey-week:${clientId}:${weekStart}`);
+  const coachReviews = useRows(()=>read('weekly_coach_reviews','id,week_of,proposed_action,weekly_review_responses(decision)',clientId)
+    .order('week_of',{ascending:false}).order('created_at',{ascending:false}),`journey-weekly-coach-review:${clientId}`,{revalidate:true});
   const approved = plan.rows.find(row=>planState(row)==='Approved');
   const phase = journeyPhase(phasesState.rows,baseline.rows[0],approved);
-  return {day,phasesState,assignments,events,baseline,approved,phase,intake,goals,totals,wellness,measurements,week};
+  return {day,phasesState,assignments,events,baseline,approved,phase,intake,goals,totals,wellness,measurements,week,coachReviews};
 }
 
 function ActionList({data,clientId,openPanel}) {
@@ -110,6 +112,9 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     Math.max(1,(Date.parse(data.day)-Date.parse(current.starts_on))/86400000+1));
   const review=data.phasesState.rows[0]?.review_on;
   const stats=data.totals.rows[0];
+  const recentReview=data.coachReviews.rows[0];
+  const response=Array.isArray(recentReview?.weekly_review_responses)
+    ? recentReview.weekly_review_responses[0] : recentReview?.weekly_review_responses;
   const actions=new Map();
   for(const goal of data.goals.rows) {
     const path=pathForGoal(goal);
@@ -176,7 +181,14 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
     </section>
     <SetupChecklist data={data} openPanel={openPanel}/>
     <div className="journey-today">
-      <div><ActionList {...{data,clientId,openPanel}} />
+      <div>
+        {recentReview && <section className="journey-section">
+          <h3>Your latest coach review</h3>
+          <p>Week of {recentReview.week_of}</p>
+          <p>{response?.decision==='accepted'?'Agreed action':response?.decision==='discuss'?'Action to discuss':'Proposed action'} · {recentReview.proposed_action}</p>
+          <button onClick={()=>openPanel('weekly')}>Read weekly feedback</button>
+        </section>}
+        <ActionList {...{data,clientId,openPanel}} />
         {data.week.rows[0] && <section className="journey-section"><h3>Your next step from check-in</h3><p>{data.week.rows[0].next_step}</p>
           <button onClick={()=>openPanel('weekly')}>Open weekly review</button></section>}</div>
       <aside className="journey-aside">
