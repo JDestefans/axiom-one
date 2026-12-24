@@ -125,7 +125,7 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
   }
   const nextStep = !data.goals.rows.length ? ['Choose your goals','goal-picker']
     : !data.intake.rows.length ? ['Continue your intake','intake']
-    : ['Review your plan','journey'];
+    : ['View your plan','journey'];
   if(panel==='relationship') return <div className="journey-space">
     <section className="journey-hero"><span className="journey-tag">YOUR HUMAN COACH</span><h2>Coaching, together</h2>
       <p>{review ? `Your coach scheduled a review for ${review}.` : 'Check in, ask a question, or bring an observation to your next review.'}</p>
@@ -171,7 +171,7 @@ export default function JourneyWorkspace({clientId,displayName,panel,openPanel,o
       <div className="client-quick-actions goal-shortcuts">
         <button onClick={()=>openPanel('wellness')}>Daily check-in</button>
         <button onClick={()=>openPanel('fuel')}>Log food or water</button>
-        <button onClick={()=>openPanel('journey')}>View your plan</button>
+        {nextStep[1]!=='journey' || actions.size>0 ? <button onClick={()=>openPanel('journey')}>View your plan</button> : null}
       </div>
     </section>
     <SetupChecklist data={data} openPanel={openPanel}/>
