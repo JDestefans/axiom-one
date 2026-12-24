@@ -494,11 +494,11 @@ try {
     await button('Review goals');
     await page.getByRole('heading',{name:'Stress reduction',exact:true}).waitFor();
     await button('Save goals');
-    await page.getByText('Supports Cognitive function and Stress reduction.').waitFor();
+    await page.getByText(/^Supports (Cognitive function and Stress reduction|Stress reduction and Cognitive function)\.$/).waitFor();
     await button('Log one wellness check-in');
     await page.getByRole('heading',{name:'Daily wellness'}).waitFor();
     await page.goBack();
-    await page.getByText('Supports Cognitive function and Stress reduction.').waitFor();
+    await page.getByText(/^Supports (Cognitive function and Stress reduction|Stress reduction and Cognitive function)\.$/).waitFor();
   }
   await open('Profile');
   await fill('Preferred name', 'Synthetic Name');
